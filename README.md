@@ -5,7 +5,7 @@
 A NeoForge mod for Minecraft 1.21.1 that turns the vanilla Wither into an end-game boss fight.
 It is one of three standalone Eygar's Bosses mods; it needs none of the others.
 
-[Türkçe](README.tr.md)
+[Türkçe](README.tr.md) · [Changelog](CHANGELOG.md)
 
 ## Features
 
@@ -38,7 +38,7 @@ The mod is needed on both the server and the clients.
 ## Compatibility
 
 - Works alone or together with the other Eygar's Bosses mods (Ender Dragon, Wither, Elder Guardian) in any combination.
-- Do **not** install it together with the old combined *Return to New Bosses* mod: both replace the same boss.
+- Do **not** install it together with the old combined *Return to New Bosses* mod: both replace the same boss. Since 1.0.1 NeoForge stops at startup and names the conflict instead of crashing.
 - Other mods that replace the Wither's AI or renderer are likely to conflict.
 
 ## Moving from Return to New Bosses

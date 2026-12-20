@@ -9,6 +9,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -17,16 +18,16 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+
 import org.joml.Vector3f;
 
-/**
- * The Wither's vomit: a black, choking cloud that creeps over the ground. Anyone
- * standing in it gets Wither II. Light on particles (a fixed budget per tick).
- */
 public class WitherMiasma extends Entity {
-    private static final EntityDataAccessor<Float> RADIUS = SynchedEntityData.defineId(WitherMiasma.class, EntityDataSerializers.FLOAT);
-    private static final DustParticleOptions BLACK = new DustParticleOptions(new Vector3f(0.03f, 0.03f, 0.04f), 3.5f);
-    private static final DustParticleOptions SOOT = new DustParticleOptions(new Vector3f(0.10f, 0.09f, 0.11f), 2.5f);
+    private static final EntityDataAccessor<Float> RADIUS =
+            SynchedEntityData.defineId(WitherMiasma.class, EntityDataSerializers.FLOAT);
+    private static final DustParticleOptions BLACK =
+            new DustParticleOptions(new Vector3f(0.03f, 0.03f, 0.04f), 3.5f);
+    private static final DustParticleOptions SOOT =
+            new DustParticleOptions(new Vector3f(0.10f, 0.09f, 0.11f), 2.5f);
     private int life = 240;
     private float targetRadius = 2.5f;
 
@@ -44,10 +45,13 @@ public class WitherMiasma extends Entity {
         return this.entityData.get(RADIUS);
     }
 
-    public void setLife(int ticks) { this.life = ticks; }
+    public void setLife(int ticks) {
+        this.life = ticks;
+    }
 
-    /** grows smoothly up to r while the Wither keeps pouring */
-    public void growTo(float r) { this.targetRadius = Math.max(this.targetRadius, r); }
+    public void growTo(float r) {
+        this.targetRadius = Math.max(this.targetRadius, r);
+    }
 
     @Override
     public void tick() {
@@ -62,19 +66,38 @@ public class WitherMiasma extends Entity {
                 double y = this.getY() + rnd.nextDouble() * 0.9;
                 int k = rnd.nextInt(10);
                 if (k < 4) this.level().addParticle(BLACK, x, y, z, 0, 0.01, 0);
-                else if (k < 7) this.level().addParticle(ParticleTypes.LARGE_SMOKE, x, y, z, rnd.nextGaussian() * 0.01, 0.012, rnd.nextGaussian() * 0.01);
+                else if (k < 7)
+                    this.level()
+                            .addParticle(
+                                    ParticleTypes.LARGE_SMOKE,
+                                    x,
+                                    y,
+                                    z,
+                                    rnd.nextGaussian() * 0.01,
+                                    0.012,
+                                    rnd.nextGaussian() * 0.01);
                 else if (k < 9) this.level().addParticle(SOOT, x, y + 0.6, z, 0, 0.005, 0);
                 else this.level().addParticle(ParticleTypes.SQUID_INK, x, y, z, 0, 0.02, 0);
             }
             return;
         }
-        // server: grow, then thin out at the end
+
         if (r < targetRadius) r = Math.min(targetRadius, r + 0.6f);
         if (life < 40) r = Math.max(0.5f, r - targetRadius / 40f);
         this.entityData.set(RADIUS, r);
-        if (--life <= 0) { this.discard(); return; }
+        if (--life <= 0) {
+            this.discard();
+            return;
+        }
         if (this.tickCount % 10 == 0) {
-            AABB box = new AABB(this.getX() - r, this.getY() - 0.5, this.getZ() - r, this.getX() + r, this.getY() + 2.6, this.getZ() + r);
+            AABB box =
+                    new AABB(
+                            this.getX() - r,
+                            this.getY() - 0.5,
+                            this.getZ() - r,
+                            this.getX() + r,
+                            this.getY() + 2.6,
+                            this.getZ() + r);
             for (LivingEntity le : this.level().getEntitiesOfClass(LivingEntity.class, box)) {
                 if (le instanceof WitherBoss || le.getType().is(EntityTypeTags.UNDEAD)) continue;
                 double dx = le.getX() - this.getX(), dz = le.getZ() - this.getZ();
@@ -86,10 +109,14 @@ public class WitherMiasma extends Entity {
     }
 
     @Override
-    public boolean isPickable() { return false; }
+    public boolean isPickable() {
+        return false;
+    }
 
     @Override
-    public boolean hurt(net.minecraft.world.damagesource.DamageSource s, float a) { return false; }
+    public boolean hurt(DamageSource s, float a) {
+        return false;
+    }
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {

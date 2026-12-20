@@ -5,11 +5,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Optional;
 
-/**
- * Handed to vanilla's projectile / crosshair hit test in place of a boss part's bounding box: same bounds,
- * but {@link #clip} and {@link #contains} test the part's real oriented boxes, so an arrow that only passes
- * through the empty corner of the AABB (beside a slanted wing or neck) misses, as it should.
- */
 public final class PreciseAABB extends AABB {
     private final HitShape shape;
     private final double grow;

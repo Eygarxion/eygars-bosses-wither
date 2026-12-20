@@ -5,7 +5,7 @@
 Minecraft 1.21.1 için vanilla Wither'ı oyun sonu boss savaşına dönüştüren bir NeoForge modu.
 Üç bağımsız Eygar's Bosses modundan biridir; diğerlerine ihtiyaç duymaz.
 
-[English](README.md)
+[English](README.md) · [Değişiklikler](CHANGELOG.md)
 
 ## Özellikler
 
@@ -38,7 +38,7 @@ Mod hem sunucuda hem istemcilerde kurulu olmalıdır.
 ## Uyumluluk
 
 - Tek başına veya diğer Eygar's Bosses modlarıyla (Ender Dragon, Wither, Elder Guardian) her birleşimde çalışır.
-- Eski birleşik *Return to New Bosses* moduyla **birlikte kurmayın**: ikisi de aynı bossu değiştirir.
+- Eski birleşik *Return to New Bosses* moduyla **birlikte kurmayın**: ikisi de aynı bossu değiştirir. 1.0.1 sürümünden beri NeoForge çökmek yerine açılışta durur ve çakışmayı gösterir.
 - Wither'ın yapay zekâsını veya çizimini değiştiren başka modlar büyük olasılıkla çakışır.
 
 ## Return to New Bosses'tan geçiş

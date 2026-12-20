@@ -1,10 +1,14 @@
 package com.eygarxion.eygarsbosses.wither.client;
 
 import com.eygarxion.eygarsbosses.wither.boss.WitherData;
+import com.eygarxion.eygarsbosses.wither.boss.WitherPoses;
+
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
+
 import software.bernie.geckolib.animatable.GeoReplacedEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -15,22 +19,54 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.constant.DataTickets;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
-/** GeckoLib animatable standing in for the vanilla Wither: body state, attacks, and head shots. */
 public final class WitherAnimatable implements GeoReplacedEntity {
     public static final WitherAnimatable INSTANCE = new WitherAnimatable();
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     static final String P = "animation.wither.";
 
-    private static RawAnimation loop(String n) { return RawAnimation.begin().thenLoop(P + n); }
-    private static RawAnimation once(String n) { return RawAnimation.begin().thenPlay(P + n); }
-    private static RawAnimation hold(String n) { return RawAnimation.begin().thenPlayAndHold(P + n); }
+    private static RawAnimation loop(String n) {
+        return RawAnimation.begin().thenLoop(P + n);
+    }
 
-    private static final RawAnimation[] STATE_ANIMS = {hold("birth"), loop("idle"), loop("crawl"), loop("dash_air"), hold("death"), loop("fly"), loop("fall")};
-    // one head left: hunched lower over its hands
+    private static RawAnimation once(String n) {
+        return RawAnimation.begin().thenPlay(P + n);
+    }
+
+    private static RawAnimation hold(String n) {
+        return RawAnimation.begin().thenPlayAndHold(P + n);
+    }
+
+    private static final RawAnimation[] STATE_ANIMS = {
+        hold("birth"),
+        loop("idle"),
+        loop("crawl"),
+        loop("dash_air"),
+        hold("death"),
+        loop("fly"),
+        loop("fall")
+    };
+
     private static final RawAnimation IDLE_LOW = loop("idle_low"), CRAWL_LOW = loop("crawl_low");
-    private static final RawAnimation[] ACTION_ANIMS = {null, once("claw_r"), once("claw_l"), once("slam"), once("grab_r"), once("vomit"),
-            hold("dash_prep"), once("dash_land"), once("lose_l"), once("lose_r"), once("grab_l"), once("fly_claw_r"), once("fly_claw_l"),
-            hold("lose_air"), once("crash"), hold("laser_prep"), loop("laser_fire"), once("laser_end")};
+    private static final RawAnimation[] ACTION_ANIMS = {
+        null,
+        once("claw_r"),
+        once("claw_l"),
+        once("slam"),
+        once("grab_r"),
+        once("vomit"),
+        hold("dash_prep"),
+        once("dash_land"),
+        once("lose_l"),
+        once("lose_r"),
+        once("grab_l"),
+        once("fly_claw_r"),
+        once("fly_claw_l"),
+        hold("lose_air"),
+        once("crash"),
+        hold("laser_prep"),
+        loop("laser_fire"),
+        once("laser_end")
+    };
     private static final RawAnimation[] SHOTS = {once("shoot_c"), once("shoot_r"), once("shoot_l")};
 
     private final Int2IntOpenHashMap lastState = new Int2IntOpenHashMap();
@@ -61,18 +97,24 @@ public final class WitherAnimatable implements GeoReplacedEntity {
         if (w == null) return PlayState.STOP;
         int packed = w.getEntityData().get(WitherData.STATE);
         int st = WitherData.id(packed);
-        if (w.deathTime > 0) { st = WitherData.DEATH; packed = -7; }
+        if (w.deathTime > 0) {
+            st = WitherData.DEATH;
+            packed = -7;
+        }
         if (lastState.getOrDefault(w.getId(), Integer.MIN_VALUE) != packed) {
             lastState.put(w.getId(), packed);
             s.getController().forceAnimationReset();
         }
         if (s.getController() instanceof WitherMoveController<?> mc) {
-            // birth: follow the server's clock (data arrives every few ticks; the controller smooths between)
-            mc.lockTo = st == WitherData.BIRTH && w.deathTime <= 0 ? Math.max(0, WitherData.T_BIRTH - w.getInvulnerableTicks()) : Double.NaN;
+            mc.lockTo =
+                    st == WitherData.BIRTH && w.deathTime <= 0
+                            ? Math.max(0, WitherData.T_BIRTH - w.getInvulnerableTicks())
+                            : Double.NaN;
         }
         if (st == WitherData.CRAWL) {
             double sp = Math.sqrt(Math.pow(w.getX() - w.xo, 2) + Math.pow(w.getZ() - w.zo, 2));
-            s.getController().setAnimationSpeed(Math.max(0.6, Math.min(1.8, sp / com.eygarxion.eygarsbosses.wither.boss.WitherPoses.CRAWL_SPEED)));
+            s.getController()
+                    .setAnimationSpeed(Math.max(0.6, Math.min(1.8, sp / WitherPoses.CRAWL_SPEED)));
         } else {
             s.getController().setAnimationSpeed(1.0);
         }

@@ -38,3 +38,11 @@ type = "required"
 versionRange = "[4.9,)"
 ordering = "AFTER"
 side = "BOTH"
+
+[[dependencies.eygars_wither]]
+modId = "returntonewbosses"
+type = "incompatible"
+reason = "Return to New Bosses is the old combined version of this mod. Remove it to use this mod."
+versionRange = "[0,)"
+ordering = "NONE"
+side = "BOTH"
