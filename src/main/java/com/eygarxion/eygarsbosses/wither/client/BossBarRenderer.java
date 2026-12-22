@@ -32,6 +32,7 @@ public final class BossBarRenderer {
     static final class Lag {
         float shown = 1f, trail = 1f;
         long holdUntil;
+        double last;
     }
 
     static final Map<UUID, Lag> LAG = new HashMap<>();
@@ -65,7 +66,10 @@ public final class BossBarRenderer {
         }
         if (progress > lag.trail) lag.trail = progress;
         lag.shown = progress;
-        if (now > lag.holdUntil) lag.trail = Math.max(progress, lag.trail - 0.006f);
+        // 0.006 is one frame at 60 fps.
+        float step = Mth.clamp((float) (now + (double) pt - lag.last) * 3f, 0f, 12f);
+        lag.last = now + (double) pt;
+        if (now > lag.holdUntil) lag.trail = Math.max(progress, lag.trail - 0.006f * step);
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();

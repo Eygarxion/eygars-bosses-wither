@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.neoforged.neoforge.event.EventHooks;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -21,6 +22,7 @@ public abstract class WitherSkullMixin {
         WitherSkull self = (WitherSkull) (Object) this;
         if (self.level().isClientSide || !self.getPersistentData().getBoolean("rtnb_rose")) return;
         if (self.getRandom().nextFloat() >= WitherConfig.d(WitherConfig.ROSE_CHANCE, 0.05)) return;
+        if (!EventHooks.canEntityGrief(self.level(), self.getOwner())) return;
         BlockPos p =
                 hit instanceof BlockHitResult bh
                         ? bh.getBlockPos().relative(bh.getDirection())

@@ -58,6 +58,7 @@ public final class ClientInit {
         WitherProcedural.MOUTH.clear();
         WitherProcedural.STAR.clear();
         WitherProcedural.LIE.clear();
+        AnimObserverImpl.DRAWN.clear();
         BossBarRenderer.LAG.clear();
         CameraShake.RINGS.clear();
     }

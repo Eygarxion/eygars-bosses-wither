@@ -37,6 +37,9 @@ public final class WitherProcedural {
         final float[] tuck = new float[2];
         int lastTick = -1;
         Vec3 beam;
+        // Time since the last frame in 60ths of a second: the rates below are per frame at 60 fps
+        // and must not make the heads or the beam slower on a slow client.
+        float step, lastTime = Float.NaN;
     }
 
     public static final Map<Integer, Vec3> BEAM = new HashMap<>();
@@ -108,6 +111,10 @@ public final class WitherProcedural {
         Entity e = state.getData(DataTickets.ENTITY);
         if (!(e instanceof WitherBoss w)) return;
         float pt = state.getPartialTick();
+        Smooth sm = SMOOTH.computeIfAbsent(w.getId(), k -> new Smooth());
+        float time = w.tickCount + pt;
+        sm.step = Float.isNaN(sm.lastTime) ? 1f : Mth.clamp((time - sm.lastTime) * 3f, 0f, 12f);
+        sm.lastTime = time;
         Ctx c = new Ctx(model, w, pt);
         int heads = w.getEntityData().get(WitherData.HEADS);
         int st = WitherData.id(w.getEntityData().get(WitherData.STATE));
@@ -137,6 +144,10 @@ public final class WitherProcedural {
             Vec3 dir = c.world(ahead).subtract(c.world(mb)).normalize();
             MOUTH.put(w.getId(), new Vec3[] {mw, dir});
         }
+    }
+
+    static float ease(float k, Smooth sm) {
+        return 1f - (float) Math.pow(1f - k, sm.step);
     }
 
     static void flight(Ctx c, WitherBoss w, int st, int act) {
@@ -221,7 +232,7 @@ public final class WitherProcedural {
         };
         String[] side = {"r", "l"};
         for (int i = 0; i < 2; i++) {
-            sm.tuck[i] += (want[i] - sm.tuck[i]) * 0.18f;
+            sm.tuck[i] += (want[i] - sm.tuck[i]) * ease(0.18f, sm);
             float k = sm.tuck[i];
             if (k < 0.004f) continue;
             GeoBone up = c.bone("arm_" + side[i]),
@@ -351,7 +362,7 @@ public final class WitherProcedural {
                     want = (float) (g - c.pos.y) * k;
                 }
             }
-            sm.handDy[i] += (want - sm.handDy[i]) * 0.25f;
+            sm.handDy[i] += (want - sm.handDy[i]) * ease(0.25f, sm);
             if (Math.abs(sm.handDy[i]) < 0.02f) continue;
             float rx = up.getRotX(),
                     ry = up.getRotY(),
@@ -445,7 +456,7 @@ public final class WitherProcedural {
             sm.beam =
                     sm.beam == null || sm.beam.distanceToSqr(now) > 40 * 40
                             ? now
-                            : sm.beam.lerp(now, 0.3);
+                            : sm.beam.lerp(now, ease(0.3f, sm));
             BEAM.put(w.getId(), sm.beam);
         } else {
             sm.beam = null;
@@ -469,8 +480,8 @@ public final class WitherProcedural {
                                 -1.3f,
                                 1.3f);
                 wp = Mth.clamp(pitchOf(want) - pitchOf(fwd), -1.0f, 0.6f);
-                sm.yaw[i] += Mth.clamp(wy / 0.7f - sm.yaw[i], -0.14f, 0.14f);
-                sm.pitch[i] += Mth.clamp(wp / 0.7f - sm.pitch[i], -0.1f, 0.1f);
+                sm.yaw[i] += Mth.clamp(wy / 0.7f - sm.yaw[i], -0.14f * sm.step, 0.14f * sm.step);
+                sm.pitch[i] += Mth.clamp(wp / 0.7f - sm.pitch[i], -0.1f * sm.step, 0.1f * sm.step);
                 head.setRotY(head.getRotY() + sm.yaw[i] * 0.5f);
                 head.setRotX(head.getRotX() + sm.pitch[i] * 0.7f);
 
@@ -495,8 +506,8 @@ public final class WitherProcedural {
                 wy = Mth.clamp(wy, -0.8f, 0.8f) * weight * hw;
                 wp = Mth.clamp(wp, -0.6f, 0.5f) * weight * hw;
             }
-            sm.yaw[i] += Mth.clamp(wy - sm.yaw[i], -0.06f, 0.06f);
-            sm.pitch[i] += Mth.clamp(wp - sm.pitch[i], -0.05f, 0.05f);
+            sm.yaw[i] += Mth.clamp(wy - sm.yaw[i], -0.06f * sm.step, 0.06f * sm.step);
+            sm.pitch[i] += Mth.clamp(wp - sm.pitch[i], -0.05f * sm.step, 0.05f * sm.step);
             head.setRotY(head.getRotY() + sm.yaw[i] * 0.7f);
             head.setRotX(head.getRotX() + sm.pitch[i] * 0.7f);
             GeoBone neck = c.bone(NECK[i]);
@@ -621,9 +632,10 @@ public final class WitherProcedural {
             }
         }
         Lie lie = LIE.computeIfAbsent(w.getId(), q -> new Lie());
-        lie.pitch += (wantPitch * k - lie.pitch) * 0.2f;
-        lie.roll += (wantRoll * k - lie.roll) * 0.2f;
-        lie.drop += (wantDrop * k - lie.drop) * 0.2f;
+        float settle = ease(0.2f, SMOOTH.computeIfAbsent(w.getId(), q -> new Smooth()));
+        lie.pitch += (wantPitch * k - lie.pitch) * settle;
+        lie.roll += (wantRoll * k - lie.roll) * settle;
+        lie.drop += (wantDrop * k - lie.drop) * settle;
         GeoBone root = c.bone("root");
         if (root == null) return;
         root.setRotX(root.getRotX() + lie.pitch);

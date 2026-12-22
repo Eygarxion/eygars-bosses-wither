@@ -3,6 +3,7 @@ package com.eygarxion.eygarsbosses.wither.mixin;
 import com.eygarxion.eygarsbosses.wither.WitherConfig;
 import com.eygarxion.eygarsbosses.wither.boss.WitherAccess;
 import com.eygarxion.eygarsbosses.wither.boss.WitherArena;
+import com.eygarxion.eygarsbosses.wither.boss.WitherBrain;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.advancements.CriteriaTriggers;
@@ -59,6 +60,7 @@ public abstract class WitherSkullBlockMixin {
                 BlockInWorld b = m.getBlock(i, j, 0);
                 if (!b.getState().isAir()) statue.add(b.getPos().immutable());
             }
+        for (BlockPos p : statue) if (WitherBrain.inBirth(level, p)) return;
         BlockPos base = m.getBlock(1, 2, 0).getPos();
         ServerLevel sl = (ServerLevel) level;
         // The birth grows an arena around the statue. Refuse to summon if there is no room

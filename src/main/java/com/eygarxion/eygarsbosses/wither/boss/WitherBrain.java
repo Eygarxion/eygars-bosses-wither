@@ -7,6 +7,7 @@ import com.eygarxion.eygarsbosses.wither.registry.ModRegistry;
 import com.eygarxion.eygarsbosses.wither.util.BossTitle;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -25,6 +26,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -36,6 +38,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.piston.PistonStructureResolver;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -43,11 +46,16 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.event.EventHooks;
+import net.neoforged.neoforge.event.level.BlockDropsEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
+import net.neoforged.neoforge.event.level.PistonEvent;
 
 import org.joml.Vector3f;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -162,6 +170,54 @@ public class WitherBrain {
         statue.addAll(statueBlocks);
     }
 
+    // The statue stands until the Wither breaks out of it. Its blocks are already spent, so they
+    // can't be mined back or used for a second Wither.
+    public static boolean inBirth(Level level, BlockPos pos) {
+        for (WitherBoss w : level.getEntitiesOfClass(WitherBoss.class, new AABB(pos).inflate(4)))
+            if (((WitherAccess) w).eygarsWither$brain().statue.contains(pos)) return true;
+        return false;
+    }
+
+    public static void onBreak(BlockEvent.BreakEvent e) {
+        if (e.getLevel() instanceof ServerLevel lv && inBirth(lv, e.getPos())) e.setCanceled(true);
+    }
+
+    public static void onPiston(PistonEvent.Pre e) {
+        if (!(e.getLevel() instanceof ServerLevel lv)) return;
+        if (!e.getPistonMoveType().isExtend) {
+            if (pulls(lv, e.getFaceOffsetPos().relative(e.getDirection()))) e.setCanceled(true);
+            return;
+        }
+        PistonStructureResolver moved = e.getStructureHelper();
+        if (moved == null || !moved.resolve()) return;
+        if (moved.getToPush().stream().anyMatch(p -> inBirth(lv, p))
+                || moved.getToDestroy().stream().anyMatch(p -> inBirth(lv, p))) e.setCanceled(true);
+    }
+
+    // The resolver can't be asked about a retracting piston, its own head is still in the way.
+    private static boolean pulls(ServerLevel lv, BlockPos start) {
+        Set<BlockPos> seen = new HashSet<>(List.of(start));
+        Deque<BlockPos> open = new ArrayDeque<>(seen);
+        while (!open.isEmpty() && seen.size() <= 6 * PistonStructureResolver.MAX_PUSH_DEPTH) {
+            BlockPos p = open.remove();
+            if (inBirth(lv, p)) return true;
+            if (!lv.getBlockState(p).isStickyBlock()) continue;
+            for (Direction d : Direction.values())
+                if (seen.add(p.relative(d))) open.add(p.relative(d));
+        }
+        return false;
+    }
+
+    public static void onExplosion(ExplosionEvent.Detonate e) {
+        if (e.getLevel() instanceof ServerLevel lv)
+            e.getAffectedBlocks().removeIf(p -> inBirth(lv, p));
+    }
+
+    // Everything else that can break a skull, such as flowing water.
+    public static void onDrops(BlockDropsEvent e) {
+        if (inBirth(e.getLevel(), e.getPos())) e.setCanceled(true);
+    }
+
     private void init() {
         var hpA = w.getAttribute(Attributes.MAX_HEALTH);
         double wantHp = WitherConfig.d(WitherConfig.MAX_HEALTH, 768.0);
@@ -179,7 +235,9 @@ public class WitherBrain {
         } else if (state == WitherData.BIRTH || (heads() >= 3 && state != WitherData.FLY)) {
             setState(heads() >= 3 ? WitherData.FLY : WitherData.IDLE);
         } else {
-            setState(state == WitherData.FALL ? WitherData.IDLE : state);
+            // Saved between losing the head and landing: only three heads can fly.
+            boolean airborne = state == WitherData.FALL || state == WitherData.FLY;
+            setState(airborne ? WitherData.IDLE : state);
         }
     }
 
@@ -331,6 +389,11 @@ public class WitherBrain {
         return e.distanceToSqr(w) < 80 * 80;
     }
 
+    private boolean hittable(LivingEntity e) {
+        if (e instanceof WitherBoss) return false;
+        return e.isAlive() && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(e);
+    }
+
     private LivingEntity findTarget() {
         Player best = null;
         double bd = 64 * 64;
@@ -465,8 +528,7 @@ public class WitherBrain {
                 return Vec3.ZERO;
             }
             if (fwd > 5.0 && fwd < 10.8 && Math.abs(side) < 7.0) {
-                if (false) {
-                } else if (fwd > 6.0 && fwd < 10.5 && Math.abs(side) < 4.5 && r < 0.3f) {
+                if (fwd > 6.0 && fwd < 10.5 && Math.abs(side) < 4.5 && r < 0.3f) {
                     setAction(WitherData.SLAM);
                     attackCd = (int) (36 / agg);
                 } else {
@@ -657,6 +719,8 @@ public class WitherBrain {
     }
 
     private void holdAt(LivingEntity v, Vec3 p) {
+        // A rider would stay on the mount and only take the damage.
+        if (v.isPassenger()) v.stopRiding();
         if (v instanceof ServerPlayer sp)
             sp.connection.teleport(p.x, p.y, p.z, sp.getYRot(), sp.getXRot());
         else v.setPos(p.x, p.y, p.z);
@@ -700,7 +764,7 @@ public class WitherBrain {
                                 .getEntitiesOfClass(
                                         LivingEntity.class,
                                         new AABB(m, ground).inflate(2.0),
-                                        e -> e != w && e.isAlive() && !(e instanceof WitherBoss))) {
+                                        this::hittable)) {
                     if (segBoxDist(m, ground, le.getBoundingBox()) > 1.4) continue;
                     le.invulnerableTime = 0;
                     le.hurt(
@@ -853,13 +917,7 @@ public class WitherBrain {
         for (LivingEntity le :
                 w.level()
                         .getEntitiesOfClass(
-                                LivingEntity.class,
-                                zone,
-                                e ->
-                                        e != w
-                                                && e.isAlive()
-                                                && e != held
-                                                && !(e instanceof WitherBoss))) {
+                                LivingEntity.class, zone, e -> e != held && hittable(e))) {
             Vec3 d = le.position().subtract(c);
             double h = Math.sqrt(d.x * d.x + d.z * d.z);
             Vec3 out = h > 0.2 ? new Vec3(d.x / h, 0, d.z / h) : fw;
@@ -1303,7 +1361,7 @@ public class WitherBrain {
                         .getEntitiesOfClass(
                                 LivingEntity.class,
                                 new AABB(b.from, b.to).inflate(BEAM_RADIUS + 1),
-                                e -> e != w && e.isAlive() && !(e instanceof WitherBoss))) {
+                                this::hittable)) {
             if (segBoxDistFine(b.from, b.to, le.getBoundingBox()) > BEAM_RADIUS) continue;
             Vec3 c = le.position().add(0, le.getBbHeight() * 0.5, 0);
             boolean seen = false;
@@ -1356,7 +1414,7 @@ public class WitherBrain {
                         .getEntitiesOfClass(
                                 LivingEntity.class,
                                 new AABB(a, b).inflate(radius + 2),
-                                e -> e != w && e.isAlive() && !(e instanceof WitherBoss))) {
+                                this::hittable)) {
             if (hitThisAction.contains(le.getId())) continue;
             if (segBoxDist(a, b, le.getBoundingBox()) > radius) continue;
             hitThisAction.add(le.getId());
@@ -1389,7 +1447,7 @@ public class WitherBrain {
                         .getEntitiesOfClass(
                                 LivingEntity.class,
                                 new AABB(c, c).inflate(r, 4, r),
-                                e -> e != w && e.isAlive() && !(e instanceof WitherBoss))) {
+                                this::hittable)) {
             Vec3 d = le.position().subtract(c);
             double h = Math.sqrt(d.x * d.x + d.z * d.z);
             if (h > r || Math.abs(d.y) > 3.5) continue;

@@ -1,5 +1,6 @@
 package com.eygarxion.eygarsbosses.wither;
 
+import com.eygarxion.eygarsbosses.wither.boss.WitherBrain;
 import com.eygarxion.eygarsbosses.wither.boss.WitherData;
 import com.eygarxion.eygarsbosses.wither.boss.WitherHitboxes;
 import com.eygarxion.eygarsbosses.wither.client.ClientInit;
@@ -40,6 +41,10 @@ public final class EygarsWither {
         container.registerConfig(ModConfig.Type.COMMON, WitherConfig.COMMON_SPEC);
         container.registerConfig(ModConfig.Type.CLIENT, WitherConfig.CLIENT_SPEC);
         NeoForge.EVENT_BUS.addListener(WitherCommands::register);
+        NeoForge.EVENT_BUS.addListener(WitherBrain::onBreak);
+        NeoForge.EVENT_BUS.addListener(WitherBrain::onPiston);
+        NeoForge.EVENT_BUS.addListener(WitherBrain::onExplosion);
+        NeoForge.EVENT_BUS.addListener(WitherBrain::onDrops);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             ClientInit.init(modBus, container);
         }

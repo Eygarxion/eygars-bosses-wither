@@ -8,6 +8,7 @@ import com.eygarxion.eygarsbosses.wither.boss.WitherData;
 import com.eygarxion.eygarsbosses.wither.boss.WitherHitboxes;
 import com.eygarxion.eygarsbosses.wither.boss.WitherPart;
 
+import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -17,14 +18,18 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -96,6 +101,29 @@ public abstract class WitherBossMixin extends Monster implements WitherAccess {
                     EntityAccessor.eygarsWither$counter().getAndAdd(eygarsWither$parts.length + 1)
                             + 1);
         }
+    }
+
+    // The attribute stops at 1024, the maxHealth option goes higher. Modifiers of other mods
+    // count the same way as in AttributeInstance.
+    @Override
+    public double getAttributeValue(Holder<Attribute> attribute) {
+        AttributeInstance hp =
+                eygarsWither$on() && attribute.equals(Attributes.MAX_HEALTH)
+                        ? this.getAttribute(attribute)
+                        : null;
+        if (hp == null
+                || !(attribute.value() instanceof RangedAttribute range)
+                || hp.getBaseValue() <= range.getMaxValue())
+            return super.getAttributeValue(attribute);
+        double flat = hp.getBaseValue(), share = 1, total = 1;
+        for (AttributeModifier m : hp.getModifiers()) {
+            switch (m.operation()) {
+                case ADD_VALUE -> flat += m.amount();
+                case ADD_MULTIPLIED_BASE -> share += m.amount();
+                case ADD_MULTIPLIED_TOTAL -> total *= 1 + m.amount();
+            }
+        }
+        return Math.max(range.getMinValue(), flat * share * total);
     }
 
     @Override
@@ -247,7 +275,8 @@ public abstract class WitherBossMixin extends Monster implements WitherAccess {
         if (this.level().isClientSide() || this.isRemoved()) return;
         if (this.deathTime == WitherData.T_STAR_BURST
                 && !eygarsWither$dropNow
-                && this.level() instanceof ServerLevel sl) {
+                && this.level() instanceof ServerLevel sl
+                && sl.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT)) {
             eygarsWither$dropNow = true;
             Vec3 at = this.position().add(0, 4.0, 0);
             WitherHitboxes hb = eygarsWither$hitboxes();

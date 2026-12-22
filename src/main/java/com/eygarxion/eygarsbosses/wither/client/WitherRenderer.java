@@ -65,6 +65,8 @@ public class WitherRenderer extends GeoReplacedEntityRenderer<WitherBoss, Wither
     public boolean shouldRender(WitherBoss e, Frustum frustum, double x, double y, double z) {
         if (!WitherConfig.b(WitherConfig.ENABLED, true))
             return vanilla.shouldRender(e, frustum, x, y, z);
+        // The laser reaches far outside the body, keep drawing while it runs.
+        if (e.getEntityData().get(WitherData.BEAM).y > WitherData.BEAM_NONE + 1) return true;
         return frustum.isVisible(e.getBoundingBox().inflate(8, 4, 8).expandTowards(0, -10, 0));
     }
 
