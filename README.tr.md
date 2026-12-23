@@ -40,6 +40,7 @@ Mod hem sunucuda hem istemcilerde kurulu olmalıdır.
 - Tek başına veya diğer Eygar's Bosses modlarıyla (Ender Dragon, Wither, Elder Guardian) her birleşimde çalışır.
 - Eski birleşik *Return to New Bosses* moduyla **birlikte kurmayın**: ikisi de aynı bossu değiştirir. 1.0.1 sürümünden beri NeoForge çökmek yerine açılışta durur ve çakışmayı gösterir.
 - Wither'ın yapay zekâsını veya çizimini değiştiren başka modlar büyük olasılıkla çakışır.
+- *Dead Meridian* kuruluyken Wither normal oynanışta kurulamaz, o mod Nether'ı kapatır. Komutla yine çağrılabilir.
 
 ## Return to New Bosses'tan geçiş
 

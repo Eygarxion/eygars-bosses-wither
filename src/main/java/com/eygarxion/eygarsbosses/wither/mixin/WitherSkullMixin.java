@@ -17,10 +17,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(WitherSkull.class)
 public abstract class WitherSkullMixin {
-    @Inject(method = "onHit", at = @At("HEAD"))
+    // After the explosion of the skull, which would break the rose again.
+    @Inject(method = "onHit", at = @At("TAIL"))
     private void eygarsWither$rose(HitResult hit, CallbackInfo ci) {
         WitherSkull self = (WitherSkull) (Object) this;
         if (self.level().isClientSide || !self.getPersistentData().getBoolean("rtnb_rose")) return;
+        self.getPersistentData().remove("rtnb_rose");
         if (self.getRandom().nextFloat() >= WitherConfig.d(WitherConfig.ROSE_CHANCE, 0.05)) return;
         if (!EventHooks.canEntityGrief(self.level(), self.getOwner())) return;
         BlockPos p =

@@ -11,6 +11,8 @@
 - Grabbing a rider takes them off the mount.
 - The laser stays visible when the Wither itself is out of view.
 - Heads, laser and arms move at the same speed at any frame rate. On a slow client the drawn laser fell behind the real one.
+- The wither rose a skull leaves is placed after its explosion, not before it. The explosion used to break the rose at once. Chance and `mobGriefing` rule are unchanged.
+- A Wither renamed with a name tag keeps the custom boss bar and shows its name on it.
 
 ## 1.0.1
 

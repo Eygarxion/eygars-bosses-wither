@@ -10,9 +10,11 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent;
 
 import java.util.HashMap;
@@ -38,10 +40,17 @@ public final class BossBarRenderer {
     static final Map<UUID, Lag> LAG = new HashMap<>();
 
     static boolean ours(LerpingBossEvent ev) {
-        Component n = BossTitle.unwrap(ev.getName());
-        return n.getContents() instanceof TranslatableContents tc
-                && "entity.minecraft.wither".equals(tc.getKey())
-                && WitherConfig.b(WitherConfig.ENABLED, true);
+        return WitherConfig.b(WitherConfig.ENABLED, true)
+                && (names(ev.getName()) || names(BossTitle.unwrap(ev.getName())));
+    }
+
+    // A renamed boss has a plain text name, the hover event of the name still tells the type.
+    private static boolean names(Component c) {
+        if (c.getContents() instanceof TranslatableContents tc
+                && "entity.minecraft.wither".equals(tc.getKey())) return true;
+        HoverEvent hover = c.getStyle().getHoverEvent();
+        var info = hover == null ? null : hover.getValue(HoverEvent.Action.SHOW_ENTITY);
+        return info != null && info.type == EntityType.WITHER;
     }
 
     public static void onBossProgress(CustomizeGuiOverlayEvent.BossEventProgress e) {
