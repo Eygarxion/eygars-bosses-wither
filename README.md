@@ -7,15 +7,20 @@ It is one of three standalone Eygar's Bosses mods; it needs none of the others.
 
 [Türkçe](README.tr.md) · [Changelog](CHANGELOG.md)
 
+## In-game Screenshot
+
+<p align="center"><img src="docs/screenshot.png" width="800" alt="The three-headed Wither hovering over a grassy coast with the star glowing in its chest"></p>
+<p align="center"><em>The Wither in its three-headed flight phase.<br>Taken with a shader pack, which is not part of the mod.</em></p>
+
 ## Features
 
 - 768 health (configurable), a giant three-headed skeleton with its own animated model and moving hitboxes.
-- Summoning needs a wide open space; while it is born it grows its own arena around the statue, protecting the terrain outside it (needs mobGriefing).
+- Summoning needs a wide open space; while it is born it grows its own arena around the statue, protecting the terrain outside it (needs mobGriefing). The statue can't be taken back during the birth.
 - Flies on its three heads, loses heads as it takes damage and drags itself on its hands in ground phases.
 - Claws, fist slams, grabs and throws, leaps, a poison pool and wither skulls (sometimes leaving wither roses).
 - With one head left and low health: a death laser, once per fight.
 - A glowing star in its chest; drops exactly one Nether Star.
-- Its own boss bar, death and dissolve effects.
+- Its own boss bar, also for a Wither renamed with a name tag; death and dissolve effects.
 
 Only the Wither is changed. Without the other Eygar's Bosses mods the other bosses and their structures stay vanilla.
 

@@ -7,15 +7,20 @@ Minecraft 1.21.1 için vanilla Wither'ı oyun sonu boss savaşına dönüştüre
 
 [English](README.md) · [Değişiklikler](CHANGELOG.md)
 
+## Oyun İçi Görüntü
+
+<p align="center"><img src="docs/screenshot.png" width="800" alt="Göğsündeki yıldız parlarken çimenli bir kıyının üstünde duran üç kafalı Wither"></p>
+<p align="center"><em>Wither, üç kafalı uçuş evresinde.<br>Görüntü bir gölgelendirici paketiyle çekildi; paket moda dahil değildir.</em></p>
+
 ## Özellikler
 
 - 768 can (ayarlanabilir), kendi hareketli modeli ve hitboxları olan dev, üç kafalı bir iskelet.
-- Çağırmak için geniş bir açık alan gerekir; doğarken heykelin çevresinde kendi arenasını oluşturur ve dışındaki araziyi korur (mobGriefing gerekir).
+- Çağırmak için geniş bir açık alan gerekir; doğarken heykelin çevresinde kendi arenasını oluşturur ve dışındaki araziyi korur (mobGriefing gerekir). Doğuş sürerken heykel geri alınamaz.
 - Üç kafasıyla uçar, hasar aldıkça kafa kaybeder ve kara evrelerinde elleriyle sürünür.
 - Pençeler, yumruk darbeleri, yakalayıp fırlatma, sıçrayış, zehir gölü ve wither kafatasları (bazen wither gülü bırakır).
 - Tek kafa ve düşük can kaldığında: savaş başına bir kez ölüm ışını.
 - Göğsünde parlayan bir yıldız; tam olarak bir Nether Yıldızı düşürür.
-- Kendi boss barı, ölüm ve çözülme efektleri.
+- Kendi boss barı; isim etiketiyle adlandırılan Wither'da da çalışır. Ölüm ve çözülme efektleri.
 
 Yalnızca Wither değişir. Diğer Eygar's Bosses modları kurulu değilse diğer bosslar ve yapıları vanilla kalır.
 
