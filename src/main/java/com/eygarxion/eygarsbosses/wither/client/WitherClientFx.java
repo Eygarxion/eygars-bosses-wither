@@ -305,21 +305,6 @@ public final class WitherClientFx {
                                                                     : 1)));
 
             if (t < 150 && t % 6 == 0) burst(lv, w.position(), 3.5, 3 * (amt + 1), 0.25);
-            if (t % 3 == 0) {
-                double rr = 27 * Math.min(1.0, t / 170.0);
-                for (int i = 0; i < 2 * (amt + 1); i++) {
-                    double a = rnd.nextDouble() * Math.PI * 2,
-                            r = rr * (0.85 + 0.15 * rnd.nextDouble());
-                    lv.addParticle(
-                            ParticleTypes.SOUL,
-                            w.getX() + Math.cos(a) * r,
-                            w.getY() + 0.2,
-                            w.getZ() + Math.sin(a) * r,
-                            0,
-                            0.06 + rnd.nextDouble() * 0.08,
-                            0);
-                }
-            }
             if (t == 60 || t == 100) {
                 Vec3 h = at(w, t == 60 ? new float[] {72, 0, -88} : new float[] {-72, 0, -88});
                 burst(lv, h, 2.5, 20 * (amt + 1), 0.6);

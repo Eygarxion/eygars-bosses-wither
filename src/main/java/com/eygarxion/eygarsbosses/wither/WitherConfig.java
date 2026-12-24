@@ -58,12 +58,12 @@ public final class WitherConfig {
         ARENA =
                 common.translation(key("wither.arena"))
                         .comment(
-                                "While it is born the Wither grows its own arena around it (needs"
+                                "The ground around the Wither slowly rots from its birth on (needs"
                                         + " mobGriefing)")
                         .define("arena", true);
         ARENA_RADIUS =
                 common.translation(key("wither.arenaRadius"))
-                        .comment("Radius of the arena, in blocks")
+                        .comment("How far the rot spreads, in blocks")
                         .defineInRange("arenaRadius", 26, 10, 48);
         REQUIRE_SPACE =
                 common.translation(key("wither.requireSpace"))

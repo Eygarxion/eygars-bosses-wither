@@ -231,7 +231,12 @@ public class WitherBrain {
         if (w.getEntityData().get(WitherData.HEADS) <= 0) setHeads(3);
         if (w.getInvulnerableTicks() > 0) {
             setState(WitherData.BIRTH);
-            if (RtedIsArenaOn()) arena = new WitherArena(level(), w.blockPosition(), statue);
+            if (WitherConfig.b(WitherConfig.ARENA, true))
+                arena().grow(
+                                w.blockPosition(),
+                                WitherConfig.i(WitherConfig.ARENA_RADIUS, 26),
+                                SPREAD_TICKS,
+                                false);
         } else if (state == WitherData.BIRTH || (heads() >= 3 && state != WitherData.FLY)) {
             setState(heads() >= 3 ? WitherData.FLY : WitherData.IDLE);
         } else {
@@ -241,8 +246,11 @@ public class WitherBrain {
         }
     }
 
-    private static boolean RtedIsArenaOn() {
-        return WitherConfig.b(WitherConfig.ARENA, true);
+    private static final int SPREAD_TICKS = 1100;
+
+    private WitherArena arena() {
+        if (arena == null) arena = new WitherArena(level(), statue);
+        return arena;
     }
 
     public boolean invulnerable() {
@@ -278,6 +286,7 @@ public class WitherBrain {
             deathTick();
             return;
         }
+        if (arena != null) arena.tick();
         if (state == WitherData.BIRTH) {
             tickBirth();
             return;
@@ -415,7 +424,6 @@ public class WitherBrain {
         int inv = w.getInvulnerableTicks();
         int t = WitherData.T_BIRTH - inv;
         w.setDeltaMovement(Vec3.ZERO);
-        if (arena != null) arena.tick(t);
         if (t == 2) sound(SoundEvents.WARDEN_DIG, 6f, 0.5f);
         if (t == 58 || t == 98) sound(SoundEvents.WARDEN_EMERGE, 6f, 0.6f);
         if (t == 120) sound(SoundEvents.WARDEN_EMERGE, 8f, 0.45f);
@@ -482,7 +490,6 @@ public class WitherBrain {
                             Level.ExplosionInteraction.NONE);
             if (!w.isSilent()) w.level().globalLevelEvent(1023, w.blockPosition(), 0);
             w.setHealth(w.getMaxHealth());
-            arena = null;
             attackCd = 30;
             flyVel = Vec3.ZERO;
             birthBaseY = Double.NaN;

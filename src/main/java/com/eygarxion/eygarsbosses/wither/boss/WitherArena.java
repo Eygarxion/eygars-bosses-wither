@@ -4,62 +4,139 @@ import com.eygarxion.eygarsbosses.wither.WitherConfig;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.EntityBlock;
-import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
-import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
-import java.util.List;
+import java.util.PriorityQueue;
 import java.util.Set;
 
+/**
+ * The ground falls ill around the Wither. Veins creep ahead, the land between them follows, and
+ * every spot gets worse in steps: it dries out, turns to soul soil, and here and there to stone.
+ */
 public class WitherArena {
-    public static final int BUILD_TICKS = 170;
+    // Neighbouring spots change together, so clients don't rebuild the same chunk every tick.
+    private static final int BATCH = 6;
+    private static final int[][] STEPS = {
+        {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}
+    };
+
+    private record Spot(int due, int x, int y, int z, int stage, boolean fast) {}
+
+    private record Cell(float cost, int x, int z) {}
+
     private final ServerLevel lv;
-    private final BlockPos c;
-    private final int floorY;
-    private final int radius;
+    private final RandomSource rnd;
+    private final PriorityQueue<Spot> spots =
+            new PriorityQueue<>(Comparator.comparingInt(Spot::due));
     private final Set<BlockPos> protect = new HashSet<>();
-    private final List<int[]> cols = new ArrayList<>();
-    private final boolean grief;
-    private int idx;
+    private int time;
 
-    public WitherArena(ServerLevel lv, BlockPos center, List<BlockPos> statue) {
+    public WitherArena(ServerLevel lv, Collection<BlockPos> protect) {
         this.lv = lv;
-        this.c = center;
-        this.floorY = center.getY() - 1;
-        this.radius = WitherConfig.i(WitherConfig.ARENA_RADIUS, 26);
-        this.grief = lv.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
-        for (BlockPos p : statue) protect.add(p.immutable());
-        int R = radius + 4;
-        for (int dx = -R; dx <= R; dx++)
-            for (int dz = -R; dz <= R; dz++) {
-                int d100 = (int) Math.round(Math.sqrt(dx * dx + dz * dz) * 100);
-                if (d100 <= R * 100) cols.add(new int[] {dx, dz, d100});
-            }
-
-        cols.sort(
-                (a, b) -> {
-                    int ta = tileDist(a), tb = tileDist(b);
-                    if (ta != tb) return Integer.compare(ta, tb);
-                    int ka = (Math.floorDiv(a[0], 8) << 16) ^ (Math.floorDiv(a[1], 8) & 0xFFFF),
-                            kb = (Math.floorDiv(b[0], 8) << 16) ^ (Math.floorDiv(b[1], 8) & 0xFFFF);
-                    return Integer.compare(ka, kb);
-                });
-        for (int[] c : cols) c[2] = tileDist(c);
+        this.rnd = lv.random;
+        for (BlockPos p : protect) this.protect.add(p.immutable());
     }
 
-    private static int tileDist(int[] c) {
-        int tx = Math.floorDiv(c[0], 8) * 8 + 4, tz = Math.floorDiv(c[1], 8) * 8 + 4;
-        return (int) Math.round(Math.sqrt(tx * tx + tz * tz) * 100);
+    /**
+     * Lets it spread from the floor below at, about radius blocks far within that many ticks.
+     *
+     * @param fast every spot goes through its steps at once instead of within half a minute
+     */
+    public void grow(BlockPos at, int radius, int ticks, boolean fast) {
+        if (!lv.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) return;
+        int r = radius + 5, n = 2 * r + 1;
+        float[] cost = new float[n * n];
+        Arrays.fill(cost, Float.MAX_VALUE);
+        PriorityQueue<Cell> open = new PriorityQueue<>((a, b) -> Float.compare(a.cost, b.cost));
+        open.add(new Cell(0, 0, 0));
+        cost[r * n + r] = 0;
+        while (!open.isEmpty()) {
+            Cell c = open.remove();
+            if (c.cost > cost[(c.x + r) * n + c.z + r]) continue;
+            for (int[] s : STEPS) {
+                int x = c.x + s[0], z = c.z + s[1];
+                if (x * x + z * z > r * r) continue;
+                float step = s[0] != 0 && s[1] != 0 ? 1.414f : 1;
+                float next = c.cost + step * resistance(at.getX() + x, at.getZ() + z);
+                int i = (x + r) * n + z + r;
+                if (next >= cost[i]) continue;
+                cost[i] = next;
+                open.add(new Cell(next, x, z));
+            }
+        }
+        // how long it takes to get out to the radius on average
+        double rim = 0;
+        for (int k = 0; k < 64; k++) {
+            double a = k * Math.PI / 32;
+            int x = Mth.floor(Math.cos(a) * radius + 0.5),
+                    z = Mth.floor(Math.sin(a) * radius + 0.5);
+            rim += cost[(x + r) * n + z + r] / 64;
+        }
+        for (int x = -r; x <= r; x++)
+            for (int z = -r; z <= r; z++) {
+                double f = cost[(x + r) * n + z + r] / rim;
+                if (f > 1) continue;
+                // quick at first, slower the further it gets
+                int due = time + (int) (ticks * Math.pow(f, 1.6)) + rnd.nextInt(6);
+                spots.add(new Spot(due, at.getX() + x, at.getY() - 1, at.getZ() + z, 1, fast));
+            }
+    }
+
+    /** Low along winding lines, those become the veins. */
+    private static float resistance(int x, int z) {
+        double line = Math.abs(noise(x * 0.11, z * 0.11) - 0.5) * 2;
+        double fork = Math.abs(noise(x * 0.27 + 40, z * 0.27) - 0.5) * 2;
+        double off = Math.min(0.75, Math.min(line, fork * 1.4));
+        return (float) (0.12 + 3.4 * Math.pow(off, 1.15) + 0.35 * hash(x, z));
+    }
+
+    public void tick() {
+        if (++time % BATCH != 0 || spots.isEmpty()) return;
+        int changed = 0;
+        BlockPos last = null;
+        while (!spots.isEmpty() && spots.peek().due <= time) {
+            Spot s = spots.remove();
+            BlockPos p = advance(s);
+            if (p == null) continue;
+            last = p;
+            if (++changed % 12 == 0) soul(p);
+        }
+        if (last == null) return;
+        soul(last);
+        if (rnd.nextInt(3) == 0)
+            lv.playSound(
+                    null, last, SoundEvents.SCULK_BLOCK_SPREAD, SoundSource.HOSTILE, 1.2f, 0.6f);
+    }
+
+    private void soul(BlockPos p) {
+        lv.sendParticles(
+                ParticleTypes.SOUL,
+                p.getX() + 0.5,
+                p.getY() + 1.1,
+                p.getZ() + 0.5,
+                1,
+                0.3,
+                0.05,
+                0.3,
+                0.03);
     }
 
     static double hash(int x, int z) {
@@ -80,24 +157,6 @@ public class WitherArena {
         return Mth.lerp(fz, Mth.lerp(fx, a, b), Mth.lerp(fx, cc, d));
     }
 
-    public void tick(int t) {
-        if (!grief || idx >= cols.size()) return;
-        if (t % 4 != 0) return;
-        double k = Mth.clamp(t / (double) BUILD_TICKS, 0, 1);
-        double rr = (radius + 10) * k;
-        int tiles = 0, last = -1;
-        while (idx < cols.size() && cols.get(idx)[2] <= rr * 100) {
-            int[] col = cols.get(idx);
-            int tk = (Math.floorDiv(col[0], 8) << 16) ^ (Math.floorDiv(col[1], 8) & 0xFFFF);
-            if (tk != last) {
-                if (++tiles > 3) break;
-                last = tk;
-            }
-            idx++;
-            column(col[0], col[1], Math.sqrt(col[0] * col[0] + col[1] * col[1]));
-        }
-    }
-
     private static boolean terrain(BlockState bs) {
         return bs.is(BlockTags.DIRT)
                 || bs.is(BlockTags.SAND)
@@ -110,98 +169,116 @@ public class WitherArena {
                 || bs.is(Blocks.RED_SANDSTONE);
     }
 
+    static boolean soul(BlockState bs) {
+        return bs.is(Blocks.SOUL_SOIL) || bs.is(Blocks.SOUL_SAND);
+    }
+
     private boolean free(BlockPos p) {
         return !protect.contains(p) && lv.getBlockEntity(p) == null;
     }
 
-    private void set(BlockPos p, BlockState s) {
-        if (!free(p)) return;
-        lv.setBlock(p, s, 2 | 16);
+    private void set(BlockPos p, Block b) {
+        // neighbours stay as they are, or every flower in reach would pop off at once
+        if (free(p))
+            lv.setBlock(p, b.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
     }
 
-    private void column(int dx, int dz, double r) {
-        double edge = radius + (noise(dx * 0.18, dz * 0.18) - 0.5) * 6.0;
-        if (r > edge + 2.5) return;
-        boolean core = r <= edge;
-        if (!core && hash(c.getX() + dx, c.getZ() + dz + 5) < 0.5) return;
-        int x = c.getX() + dx, z = c.getZ() + dz;
+    /** One step further for a column of land. Returns its floor, null if nothing is left to do. */
+    private BlockPos advance(Spot s) {
         BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
         BlockPos plant = null;
-        BlockState plantState = null;
-
-        for (int y = floorY + 14; y >= floorY - 14; y--) {
-            mp.set(x, y, z);
+        for (int y = s.y + 14; y >= s.y - 14; y--) {
+            mp.set(s.x, y, s.z);
             BlockState bs = lv.getBlockState(mp);
             if (bs.isAir()) continue;
-            if (!bs.getFluidState().isEmpty()) return;
-            if (bs.is(BlockTags.LEAVES) || bs.is(BlockTags.LOGS)) {
-                plant = null;
+            if (!bs.getFluidState().isEmpty()) return null;
+            if (bs.is(BlockTags.LOGS)) continue;
+            if (bs.is(BlockTags.LEAVES)) {
+                if (s.stage > 1
+                        && bs.hasProperty(LeavesBlock.PERSISTENT)
+                        && !bs.getValue(LeavesBlock.PERSISTENT)
+                        && rnd.nextFloat() < 0.4f) set(mp.immutable(), Blocks.AIR);
                 continue;
             }
-            if (terrain(bs)) {
-                if (!free(mp)) return;
-                convert(mp.immutable(), bs, r, x, z);
-                if (plant != null) wither(plant, plantState, x, z);
-                return;
+            boolean sick = terrain(bs);
+            if (sick || soul(bs)) {
+                BlockPos p = mp.immutable();
+                if (protect.contains(p)) {
+                    // the statue still stands here
+                    spots.add(new Spot(time + 40, s.x, s.y, s.z, s.stage, s.fast));
+                    return null;
+                }
+                if (!free(p)) return null;
+                if (sick) spoil(p, bs, s.stage);
+                if (plant != null) wilt(plant, s.stage);
+                if (s.stage < 3) {
+                    int wait = s.stage == 1 ? 25 + rnd.nextInt(70) : 120 + rnd.nextInt(260);
+                    if (s.fast) wait = 4;
+                    spots.add(new Spot(time + wait, s.x, s.y, s.z, s.stage + 1, s.fast));
+                }
+                return p;
             }
-            boolean soft = bs.canBeReplaced() || bs.is(BlockTags.FLOWERS) || bs.is(Blocks.SNOW);
-            if (soft && free(mp) && !(bs.getBlock() instanceof EntityBlock)) {
-                plant = mp.immutable();
-                plantState = bs;
-                continue;
-            }
+            boolean soft =
+                    bs.canBeReplaced()
+                            || bs.is(BlockTags.FLOWERS)
+                            || bs.is(Blocks.SNOW)
+                            || bs.is(Blocks.WITHER_ROSE);
+            if (!soft || !free(mp) || bs.getBlock() instanceof EntityBlock) return null;
+            plant = mp.immutable();
+        }
+        return null;
+    }
+
+    private void spoil(BlockPos p, BlockState bs, int stage) {
+        boolean rock = bs.is(BlockTags.BASE_STONE_OVERWORLD) || bs.is(Blocks.SANDSTONE);
+        if (stage == 1) {
+            if (rock) set(p, Blocks.TUFF);
+            else if (bs.is(BlockTags.DIRT))
+                set(p, rnd.nextInt(5) == 0 ? Blocks.ROOTED_DIRT : Blocks.COARSE_DIRT);
+            else if (bs.is(BlockTags.SAND)) set(p, Blocks.SOUL_SAND);
             return;
         }
-    }
-
-    private void convert(BlockPos p, BlockState old, double r, int x, int z) {
-        double n = noise(x * 0.21, z * 0.21) * 0.7 + hash(x, z) * 0.3;
-        BlockState floor;
-        boolean ring = r > radius - 3.0 && r < radius - 1.0;
-        if (ring)
-            floor =
-                    hash(x + 3, z) < 0.3
-                            ? Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
-                            : Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
-        else if (n < 0.42) floor = Blocks.SOUL_SOIL.defaultBlockState();
-        else if (n < 0.6) floor = Blocks.SOUL_SAND.defaultBlockState();
-        else if (n < 0.76) floor = Blocks.BLACKSTONE.defaultBlockState();
-        else if (n < 0.88)
-            floor =
-                    Blocks.BASALT
-                            .defaultBlockState()
-                            .setValue(RotatedPillarBlock.AXIS, Direction.Axis.Y);
-        else floor = Blocks.SMOOTH_BASALT.defaultBlockState();
-        set(p, floor);
-        BlockPos below = p.below();
-        BlockState bb = lv.getBlockState(below);
-        if (terrain(bb) && free(below))
-            set(
-                    below,
-                    (bb.is(BlockTags.BASE_STONE_OVERWORLD) ? Blocks.BLACKSTONE : Blocks.SOUL_SOIL)
-                            .defaultBlockState());
-        lastFloor = floor;
-    }
-
-    private BlockState lastFloor;
-
-    private void wither(BlockPos p, BlockState bs, int x, int z) {
-        BlockState under = lastFloor;
-        boolean soul = under != null && (under.is(Blocks.SOUL_SOIL) || under.is(Blocks.SOUL_SAND));
-        BlockState to = Blocks.AIR.defaultBlockState();
-        if (bs.is(BlockTags.FLOWERS) && soul) to = Blocks.WITHER_ROSE.defaultBlockState();
-        else if (soul && hash(x * 7, z * 3) > 0.985) to = Blocks.SOUL_FIRE.defaultBlockState();
-        if (bs.getBlock() instanceof DoublePlantBlock) {
-            boolean upper = bs.getValue(DoublePlantBlock.HALF) == DoubleBlockHalf.UPPER;
-            BlockPos other = upper ? p.below() : p.above();
-            if (lv.getBlockState(other).is(bs.getBlock()))
-                set(other, Blocks.AIR.defaultBlockState());
-            if (upper) {
-                set(p, Blocks.AIR.defaultBlockState());
-                return;
-            }
+        set(p, rotten(p, rock));
+        // steps in the land show their sides
+        for (int d = 1; d <= 4; d++) {
+            BlockPos q = p.below(d);
+            BlockState below = lv.getBlockState(q);
+            if (!terrain(below)) return;
+            if (d > 1 && !open(q)) return;
+            set(q, rotten(q, below.is(BlockTags.BASE_STONE_OVERWORLD)));
         }
-        set(p, to);
+    }
+
+    private static Block rotten(BlockPos p, boolean rock) {
+        double n =
+                noise(p.getX() * 0.17 + 9, p.getZ() * 0.17) * 0.75
+                        + hash(p.getX(), p.getZ()) * 0.25;
+        if (rock || n > 0.66)
+            return n > 0.74 ? Blocks.SMOOTH_BASALT : n > 0.4 ? Blocks.BLACKSTONE : Blocks.BASALT;
+        return n < 0.36 ? Blocks.SOUL_SAND : Blocks.SOUL_SOIL;
+    }
+
+    private boolean open(BlockPos p) {
+        for (Direction d : Direction.Plane.HORIZONTAL)
+            if (lv.getBlockState(p.relative(d)).canBeReplaced()) return true;
+        return false;
+    }
+
+    private void wilt(BlockPos p, int stage) {
+        BlockState bs = lv.getBlockState(p);
+        boolean flower = bs.is(BlockTags.FLOWERS), soil = soul(lv.getBlockState(p.below()));
+        if (bs.getBlock() instanceof DoublePlantBlock) {
+            BlockPos up = p.above();
+            if (lv.getBlockState(up).is(bs.getBlock())) set(up, Blocks.AIR);
+        }
+        if (bs.is(Blocks.WITHER_ROSE)) return;
+        if (stage == 1) {
+            // flowers hold out a little longer
+            if (flower && !soil) return;
+            boolean dry = !soil && !bs.is(Blocks.SNOW) && rnd.nextInt(3) == 0;
+            set(p, dry ? Blocks.DEAD_BUSH : Blocks.AIR);
+        } else if (soil && flower) set(p, Blocks.WITHER_ROSE);
+        else set(p, soil && rnd.nextInt(60) == 0 ? Blocks.SOUL_FIRE : Blocks.AIR);
     }
 
     public static boolean enoughSpace(ServerLevel lv, BlockPos base, Set<BlockPos> statue) {
