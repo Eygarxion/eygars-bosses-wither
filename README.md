@@ -15,9 +15,10 @@ It is one of three standalone Eygar's Bosses mods; it needs none of the others.
 ## Features
 
 - 768 health (configurable), a giant three-headed skeleton with its own animated model and moving hitboxes.
-- Summoning needs a wide open space; while it is born it grows its own arena around the statue, protecting the terrain outside it (needs mobGriefing). The statue can't be taken back during the birth.
+- Summoning needs a wide open space. From its birth on the ground around it rots, slowly and in veins, and the terrain outside its arena stays as it is (needs mobGriefing). The statue can't be taken back during the birth.
 - Flies on its three heads, loses heads as it takes damage and drags itself on its hands in ground phases.
 - Claws, fist slams, grabs and throws, leaps, a poison pool and wither skulls (sometimes leaving wither roses).
+- With two heads left it pulls three ghouls out of the soul sand around its target.
 - With one head left and low health: a death laser, once per fight.
 - A glowing star in its chest; drops exactly one Nether Star.
 - Its own boss bar, also for a Wither renamed with a name tag; death and dissolve effects.

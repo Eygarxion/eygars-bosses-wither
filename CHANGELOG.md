@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0
+
+### Animations
+
+- Every movement of the Wither is new, from the claws to the crash after it loses its flight. The body now starts a blow and the arm follows. Before, single parts turned on their own.
+- The heads look at their target while the body does something else. Skulls leave from the open mouth, and the head kicks back a little.
+- Whoever is grabbed hangs in the closed fist. They used to float beside it.
+- Movements run into each other instead of jumping from one pose to the next.
+- Damage is the same and reach nearly so. Claws, leap and poison come 0.15 seconds later than before.
+
+### Rotting ground
+
+- The ground around the Wither no longer turns in rings. The rot starts under the statue and creeps outward in veins for about a minute, first a few patches, then everything between them. Plants wither, poppies turn into wither roses, leaves get thin.
+- `arenaRadius` is still how far it goes, and the ground outside stays as it is.
+
+### Ghouls
+
+- New: on the ground, with two heads left, the Wither digs its hands into the earth and pulls three ghouls out of the soul sand around you. If there is no soul sand near you, the spot rots first. They run on all fours, leap and claw, and fall apart when the Wither dies.
+- They have 40 health and hit for 8. It doesn't call new ones while one of them is still up. All of it can be changed or turned off in the config (`ghouls`, `ghoulHealth`, `ghoulDamage`, `ghoulCooldown`).
+
 ## 1.0.2
 
 - The statue can no longer be taken back while the Wither is being born (by hand, piston, explosion or water), and it can't summon a second one.
