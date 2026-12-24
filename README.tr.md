@@ -83,11 +83,9 @@ Kurulu bir oyuna karşı, çevrimdışı (NeoForge yamalı istemci jar'ı, NeoFo
 ./gradlew build -Plocal_mc_dir=<oyun jar'larının klasörü> -Plocal_libs_dir=<kütüphanelerin klasörü>
 ```
 
-## Yapay zekâ desteği
+## Emeği geçenler
 
-Bu mod bir yapay zekâ asistanının (Anthropic'in Claude'u) yoğun desteğiyle yazıldı: kodun, modellerin ve animasyonların
-büyük kısmı yazarın yönlendirmesiyle asistan tarafından üretildi; savaşları geliştirme sırasında yazar oyunda denedi.
-Bu sürümdeki üç moda ayırma ve kod incelemesi de asistanla yapıldı.
+Claude'dan (Anthropic) destek alındı.
 
 ## Lisans
 

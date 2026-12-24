@@ -83,11 +83,9 @@ Offline, against an installed game (the NeoForge-patched client jar, the NeoForg
 ./gradlew build -Plocal_mc_dir=<folder with the game jars> -Plocal_libs_dir=<folder with the libraries>
 ```
 
-## AI assistance
+## Credits
 
-This mod was written with extensive help from an AI assistant (Claude, by Anthropic): most of the code, the models and the
-animations were produced by the assistant under the author's direction; the author tested the fights in game during
-development. The split into three mods and the code review for this release were also done with the assistant.
+Made with support from Claude (Anthropic).
 
 ## License
 
