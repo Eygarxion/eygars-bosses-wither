@@ -36,6 +36,7 @@ public final class ClientInit {
     private static void renderers(EntityRenderersEvent.RegisterRenderers e) {
         e.registerEntityRenderer(EntityType.WITHER, WitherRenderer::new);
         e.registerEntityRenderer(ModRegistry.WITHER_MIASMA.get(), NoopRenderer::new);
+        e.registerEntityRenderer(ModRegistry.WITHER_GHOUL.get(), GhoulRenderer::new);
     }
 
     // Forget state of Withers that are no longer around.

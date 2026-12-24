@@ -69,5 +69,14 @@
   "commands.eygars_wither.unknown": "Unknown name: %s",
   "commands.eygars_wither.action_set": "Wither action: %s",
   "commands.eygars_wither.heads_set": "Wither heads: %s",
-  "commands.eygars_wither.info": "Wither: state %s, action %s, heads %s, health %s/%s, target %s"
+  "commands.eygars_wither.info": "Wither: state %s, action %s, heads %s, health %s/%s, target %s",
+  "eygars_wither.configuration.wither.ghouls": "Ghouls",
+  "eygars_wither.configuration.wither.ghouls.tooltip": "On the ground with two heads left the Wither pulls three ghouls out of the soul sand",
+  "eygars_wither.configuration.wither.ghoulHealth": "Ghoul health",
+  "eygars_wither.configuration.wither.ghoulHealth.tooltip": "Health of a ghoul",
+  "eygars_wither.configuration.wither.ghoulDamage": "Ghoul damage",
+  "eygars_wither.configuration.wither.ghoulDamage.tooltip": "Damage of a ghoul's claws",
+  "eygars_wither.configuration.wither.ghoulCooldown": "Ghoul cooldown",
+  "eygars_wither.configuration.wither.ghoulCooldown.tooltip": "Ticks before it calls again. It never does while one of its ghouls is still up",
+  "entity.eygars_wither.wither_ghoul": "Wither Ghoul"
 }

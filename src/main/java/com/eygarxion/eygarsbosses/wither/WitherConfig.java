@@ -33,6 +33,10 @@ public final class WitherConfig {
     public static final ModConfigSpec.DoubleValue DASH_RADIUS;
     public static final ModConfigSpec.IntValue SKULL_INTERVAL;
     public static final ModConfigSpec.DoubleValue ROSE_CHANCE;
+    public static final ModConfigSpec.BooleanValue GHOULS;
+    public static final ModConfigSpec.DoubleValue GHOUL_HEALTH;
+    public static final ModConfigSpec.DoubleValue GHOUL_DAMAGE;
+    public static final ModConfigSpec.IntValue GHOUL_COOLDOWN;
     public static final ModConfigSpec.DoubleValue CAMERA_SHAKE;
     public static final ModConfigSpec.IntValue PARTICLE_AMOUNT;
 
@@ -155,6 +159,26 @@ public final class WitherConfig {
                 common.translation(key("wither.roseChance"))
                         .comment("Chance that a skull leaves a wither rose where it lands")
                         .defineInRange("roseChance", 0.05, 0.0, 1.0);
+        GHOULS =
+                common.translation(key("wither.ghouls"))
+                        .comment(
+                                "On the ground with two heads left the Wither pulls three ghouls"
+                                        + " out of the soul sand")
+                        .define("ghouls", true);
+        GHOUL_HEALTH =
+                common.translation(key("wither.ghoulHealth"))
+                        .comment("Health of a ghoul")
+                        .defineInRange("ghoulHealth", 40.0, 1.0, 10000.0);
+        GHOUL_DAMAGE =
+                common.translation(key("wither.ghoulDamage"))
+                        .comment("Damage of a ghoul's claws")
+                        .defineInRange("ghoulDamage", 8.0, 0.0, 500.0);
+        GHOUL_COOLDOWN =
+                common.translation(key("wither.ghoulCooldown"))
+                        .comment(
+                                "Ticks before it calls again. It never does while one of its"
+                                        + " ghouls is still up")
+                        .defineInRange("ghoulCooldown", 600, 100, 12000);
         common.pop();
         COMMON_SPEC = common.build();
         ModConfigSpec.Builder client = new ModConfigSpec.Builder();

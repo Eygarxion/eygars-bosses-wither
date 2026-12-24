@@ -69,5 +69,14 @@
   "commands.eygars_wither.unknown": "Bilinmeyen ad: %s",
   "commands.eygars_wither.action_set": "Wither hareketi: %s",
   "commands.eygars_wither.heads_set": "Wither kafa sayısı: %s",
-  "commands.eygars_wither.info": "Wither: durum %s, hareket %s, kafa %s, can %s/%s, hedef %s"
+  "commands.eygars_wither.info": "Wither: durum %s, hareket %s, kafa %s, can %s/%s, hedef %s",
+  "eygars_wither.configuration.wither.ghouls": "Hortlaklar",
+  "eygars_wither.configuration.wither.ghouls.tooltip": "Yerdeyken ve iki kafası kalmışken Wither ruh kumundan üç hortlak çıkarır",
+  "eygars_wither.configuration.wither.ghoulHealth": "Hortlak canı",
+  "eygars_wither.configuration.wither.ghoulHealth.tooltip": "Bir hortlağın canı",
+  "eygars_wither.configuration.wither.ghoulDamage": "Hortlak hasarı",
+  "eygars_wither.configuration.wither.ghoulDamage.tooltip": "Hortlak pençesinin hasarı",
+  "eygars_wither.configuration.wither.ghoulCooldown": "Hortlak bekleme süresi",
+  "eygars_wither.configuration.wither.ghoulCooldown.tooltip": "Yeniden çağırana kadar geçen tik. Hortlaklarından biri ayaktayken çağırmaz",
+  "entity.eygars_wither.wither_ghoul": "Wither Hortlağı"
 }

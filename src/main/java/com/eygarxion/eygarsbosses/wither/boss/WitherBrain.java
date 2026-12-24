@@ -1,6 +1,7 @@
 package com.eygarxion.eygarsbosses.wither.boss;
 
 import com.eygarxion.eygarsbosses.wither.WitherConfig;
+import com.eygarxion.eygarsbosses.wither.entity.WitherGhoul;
 import com.eygarxion.eygarsbosses.wither.entity.WitherMiasma;
 import com.eygarxion.eygarsbosses.wither.mixin.WitherBossAccessor;
 import com.eygarxion.eygarsbosses.wither.registry.ModRegistry;
@@ -86,6 +87,8 @@ public class WitherBrain {
 
     final List<BlockPos> statue = new ArrayList<>();
     private WitherArena arena;
+    private final GhoulCall call;
+    private int callCd;
 
     private Vec3 flyVel = Vec3.ZERO;
     private double birthBaseY = Double.NaN;
@@ -108,6 +111,7 @@ public class WitherBrain {
 
     public WitherBrain(WitherBoss w) {
         this.w = w;
+        call = new GhoulCall(w);
     }
 
     public static Vec3 modelToWorld(WitherBoss w, float[] p, float yaw) {
@@ -341,6 +345,7 @@ public class WitherBrain {
         vomitCd--;
         dashCd--;
         swoopCd--;
+        if (callCd > 0) callCd--;
         if (breakCd > 0 && (state == WitherData.FLY || state == WitherData.FALL)) breakCd--;
         if (state == WitherData.FLY) {
             tickFly();
@@ -403,7 +408,7 @@ public class WitherBrain {
     }
 
     private boolean hittable(LivingEntity e) {
-        if (e instanceof WitherBoss) return false;
+        if (e instanceof WitherBoss || e instanceof WitherGhoul) return false;
         return e.isAlive() && EntitySelector.NO_CREATIVE_OR_SPECTATOR.test(e);
     }
 
@@ -516,6 +521,18 @@ public class WitherBrain {
         double fwd = to.x * fw.x + to.z * fw.z;
         double side = to.x * rt.x + to.z * rt.z;
         double agg = aggression();
+
+        if (heads() == 2
+                && callCd <= 0
+                && attackCd <= 0
+                && dist < 36
+                && WitherConfig.b(WitherConfig.GHOULS, true)
+                && !call.anyLeft()) {
+            setAction(WitherData.SUMMON);
+            callCd = WitherConfig.i(WitherConfig.GHOUL_COOLDOWN, 600);
+            attackCd = 20;
+            return Vec3.ZERO;
+        }
 
         if (dist > 17) kiteTicks++;
         else kiteTicks = Math.max(0, kiteTicks - 2);
@@ -633,7 +650,13 @@ public class WitherBrain {
                 if (t >= WitherData.T_CRASH) {
                     setAction(WitherData.NONE);
                     attackCd = 20;
+                    callCd = 100;
                 }
+            }
+            case WitherData.SUMMON -> {
+                if (t == 1) call.start(target != null ? target : w, this::arena);
+                call.tick(t);
+                if (t >= WitherData.T_SUMMON) setAction(WitherData.NONE);
             }
             case WitherData.LASER_PREP, WitherData.LASER_FIRE, WitherData.LASER_END -> tickLaser(t);
             case WitherData.VOMIT -> tickVomit(t);
@@ -863,6 +886,7 @@ public class WitherBrain {
                         || action == WitherData.LASER_PREP
                         || action == WitherData.LASER_FIRE
                         || action == WitherData.LASER_END
+                        || action == WitherData.SUMMON
                         || state == WitherData.FALL;
         for (int i = 0; i < 3; i++) {
             boolean alive = i == 0 ? true : (i == 1 ? hs >= 2 : hs >= 3);
