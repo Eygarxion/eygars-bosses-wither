@@ -3,6 +3,7 @@ package com.eygarxion.eygarsbosses.wither.client;
 import com.eygarxion.eygarsbosses.wither.boss.WitherBrain;
 import com.eygarxion.eygarsbosses.wither.boss.WitherData;
 import com.eygarxion.eygarsbosses.wither.boss.WitherHitboxes;
+import com.eygarxion.eygarsbosses.wither.rig.HeadAim;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 
@@ -29,7 +30,7 @@ public final class WitherProcedural {
     private WitherProcedural() {}
 
     static final class Smooth {
-        final float[] yaw = new float[3], pitch = new float[3];
+        final HeadAim[] aims = {new HeadAim(0), new HeadAim(1), new HeadAim(2)};
         float lean, roll, lag, lastFwd, turn, lastYaw = Float.NaN;
         float pLean, pRoll, pLag, pTurn;
         int flyTick = Integer.MIN_VALUE;
@@ -40,16 +41,18 @@ public final class WitherProcedural {
         // Time since the last frame in 60ths of a second: the rates below are per frame at 60 fps
         // and must not make the heads or the beam slower on a slow client.
         float step, lastTime = Float.NaN;
+        final Map<GeoBone, float[]> held = new HashMap<>();
+        float heldAt;
+        int shot;
+        float shotAt = Float.NEGATIVE_INFINITY;
     }
 
     public static final Map<Integer, Vec3> BEAM = new HashMap<>();
 
     static final Map<Integer, Smooth> SMOOTH = new HashMap<>();
 
+    /** Mouth of the big head and the way it faces, then the mouths of the right and left one. */
     public static final Map<Integer, Vec3[]> MOUTH = new HashMap<>();
-
-    static final String[] HEAD = {"head_c", "head_r", "head_l"};
-    static final String[] NECK = {"neck_c3", "neck_r2", "neck_l2"};
 
     static final class Ctx {
         final WitherGeoModel model;
@@ -128,22 +131,75 @@ public final class WitherProcedural {
             hide(c, "neck_l2", "head_l", "jaw_l");
         if (heads < 2 && act != WitherData.LOSE_R) hide(c, "neck_r2", "head_r", "jaw_r");
         star(c, w, st, act, pt);
+        if (w.deathTime <= 0) fadeAction(c, sm, w, act, time);
         flight(c, w, st, act);
         if (w.deathTime <= 0) tuck(c, w, pt);
         if (w.deathTime <= 0 && (st == WitherData.IDLE || st == WitherData.CRAWL)) handIK(c, w);
-        if (w.deathTime <= 0) aim(c, w, heads, st, act);
+        if (w.deathTime <= 0) {
+            aim(c, sm, w, heads, st, act);
+            spit(c, sm, w, time);
+        }
         if (w.deathTime > 0) corpseOnGround(c, w, pt);
 
-        GeoBone jaw = c.bone("jaw_c");
-        GeoBone head = c.bone("head_c");
+        GeoBone jaw = c.bone("jaw_c"), head = c.bone("head_c");
         if (jaw != null && head != null) {
-            Vector3f m = c.point(jaw, 0, 125.6f, 12.9f);
-            Vector3f ahead = c.point(head, 0, 120, -10);
-            Vector3f mb = c.point(head, 0, 128, 30);
-            Vec3 mw = c.world(m);
-            Vec3 dir = c.world(ahead).subtract(c.world(mb)).normalize();
-            MOUTH.put(w.getId(), new Vec3[] {mw, dir});
+            Vec3 ahead = c.world(c.point(head, 0, 120, -10));
+            Vec3 dir = ahead.subtract(c.world(c.point(head, 0, 128, 30))).normalize();
+            MOUTH.put(
+                    w.getId(),
+                    new Vec3[] {
+                        c.world(c.point(jaw, 0, 125.6f, 12.9f)),
+                        dir,
+                        c.world(c.point(c.bone("head_r"), 40, 115.8f, 25.6f)),
+                        c.world(c.point(c.bone("head_l"), -40, 115.8f, 25.6f))
+                    });
         }
+    }
+
+    /**
+     * GeckoLib drops a finished action from one frame to the next, so the last pose is faded out.
+     * Turned as quaternions: after a swing the angles of an arm can be a full turn apart.
+     */
+    static void fadeAction(Ctx c, Smooth sm, WitherBoss w, int act, float time) {
+        if (act != WitherData.NONE) {
+            sm.held.clear();
+            for (String n : AnimObserverImpl.actionBones(w)) {
+                GeoBone b = c.bone(n);
+                if (b == null) continue;
+                sm.held.put(
+                        b,
+                        new float[] {
+                            b.getRotX(),
+                            b.getRotY(),
+                            b.getRotZ(),
+                            b.getPosX(),
+                            b.getPosY(),
+                            b.getPosZ()
+                        });
+            }
+            sm.heldAt = time;
+            return;
+        }
+        if (sm.held.isEmpty()) return;
+        float t = (time - sm.heldAt) / 20f / (float) WitherHitboxes.LET_GO;
+        if (t >= 1 || t < 0) {
+            sm.held.clear();
+            return;
+        }
+        float k = 1 - (float) Mth.smoothstep(t);
+        Quaternionf q = new Quaternionf(), old = new Quaternionf();
+        Vector3f e = new Vector3f();
+        sm.held.forEach(
+                (b, o) -> {
+                    old.rotationZYX(o[2], o[1], o[0]);
+                    q.rotationZYX(b.getRotZ(), b.getRotY(), b.getRotX()).slerp(old, k);
+                    q.getEulerAnglesZYX(e);
+                    b.updateRotation(e.x, e.y, e.z);
+                    b.updatePosition(
+                            Mth.lerp(k, b.getPosX(), o[3]),
+                            Mth.lerp(k, b.getPosY(), o[4]),
+                            Mth.lerp(k, b.getPosZ(), o[5]));
+                });
     }
 
     static float ease(float k, Smooth sm) {
@@ -410,49 +466,13 @@ public final class WitherProcedural {
         }
     }
 
-    static float yawOf(Vector3f v) {
-        return (float) Math.atan2(-v.x, -v.z);
-    }
-
-    static float pitchOf(Vector3f v) {
-        return (float) Math.atan2(v.y, Math.sqrt(v.x * v.x + v.z * v.z));
-    }
-
-    static Matrix3f rot3(Matrix4f m) {
-        Matrix3f r = new Matrix3f();
-        m.get3x3(r);
-        Vector3f c0 = new Vector3f(r.m00, r.m01, r.m02).normalize();
-        Vector3f c1 = new Vector3f(r.m10, r.m11, r.m12).normalize();
-        Vector3f c2 = new Vector3f(r.m20, r.m21, r.m22).normalize();
-        return new Matrix3f(c0, c1, c2);
-    }
-
-    static void aim(Ctx c, WitherBoss w, int heads, int st, int act) {
-        Smooth sm = SMOOTH.computeIfAbsent(w.getId(), k -> new Smooth());
+    static void aim(Ctx c, Smooth sm, WitherBoss w, int heads, int st, int act) {
         int tid = w.getEntityData().get(WitherData.TARGET);
         Entity t = tid >= 0 ? w.level().getEntity(tid) : null;
-        float weight = 0f;
-        if (st == WitherData.IDLE || st == WitherData.CRAWL || st == WitherData.FLY) {
-            weight =
-                    switch (act) {
-                        case WitherData.NONE -> 1f;
-                        case WitherData.CLAW_R,
-                                        WitherData.CLAW_L,
-                                        WitherData.SLAM,
-                                        WitherData.DASH_LAND,
-                                        WitherData.FLY_CLAW_R,
-                                        WitherData.FLY_CLAW_L ->
-                                0.4f;
-                        default -> 0f;
-                    };
-        }
-
         Vector3f bv = w.getEntityData().get(WitherData.BEAM);
-        boolean beamOn =
-                bv.y > WitherData.BEAM_NONE + 1
-                        && (act == WitherData.LASER_PREP || act == WitherData.LASER_FIRE);
+        boolean beamOn = WitherHitboxes.beamOn(bv, act);
         if (beamOn) {
-            Vec3 now = new Vec3(bv.x, bv.y, bv.z);
+            Vec3 now = new Vec3(bv);
             sm.beam =
                     sm.beam == null || sm.beam.distanceToSqr(now) > 40 * 40
                             ? now
@@ -462,60 +482,53 @@ public final class WitherProcedural {
             sm.beam = null;
             BEAM.remove(w.getId());
         }
-        for (int i = 0; i < 3; i++) {
-            if ((i == 1 && heads < 2) || (i == 2 && heads < 3)) continue;
-            GeoBone head = c.bone(HEAD[i]);
-            if (head == null) continue;
-            float wy = 0, wp = 0;
-            boolean laser = i == 0 && beamOn;
-            float hw = st == WitherData.FLY ? (i == 0 ? 0.8f : 0.45f) : 1f;
-            if (laser) {
-                Vector3f hp = c.pivot(head);
-                Vector3f want = c.model(sm.beam).sub(hp, new Vector3f()).normalize();
-                Vector3f fwd = rot3(c.matrix(head)).transform(new Vector3f(0, 0, -1));
-                wy =
-                        Mth.clamp(
-                                Mth.wrapDegrees((yawOf(want) - yawOf(fwd)) * Mth.RAD_TO_DEG)
-                                        * Mth.DEG_TO_RAD,
-                                -1.3f,
-                                1.3f);
-                wp = Mth.clamp(pitchOf(want) - pitchOf(fwd), -1.0f, 0.6f);
-                sm.yaw[i] += Mth.clamp(wy / 0.7f - sm.yaw[i], -0.14f * sm.step, 0.14f * sm.step);
-                sm.pitch[i] += Mth.clamp(wp / 0.7f - sm.pitch[i], -0.1f * sm.step, 0.1f * sm.step);
-                head.setRotY(head.getRotY() + sm.yaw[i] * 0.5f);
-                head.setRotX(head.getRotX() + sm.pitch[i] * 0.7f);
-
-                for (String nn : new String[] {"neck_c1", "neck_c2", "neck_c3"}) {
-                    GeoBone nb = c.bone(nn);
-                    if (nb != null) nb.setRotY(nb.getRotY() + sm.yaw[i] * 0.2f / 1.2f * 1.0f);
-                }
-                continue;
+        float weight = t == null ? 0 : HeadAim.weight(st, act);
+        for (int i = 0; i < heads; i++) {
+            HeadAim a = sm.aims[i];
+            String[] bones = HeadAim.BONES[i];
+            for (int k = 0; k < bones.length; k++) {
+                GeoBone b = c.bone(bones[k]);
+                if (b == null) continue;
+                b.setRotX(b.getRotX() + a.pitch * HeadAim.SHARE[i][k]);
+                b.setRotY(b.getRotY() + a.yaw * HeadAim.SHARE[i][k]);
             }
-            if (t != null && weight > 0) {
-                Vector3f hp = c.pivot(head);
-                Vector3f tp = c.model(t.getEyePosition());
-                Vector3f want = tp.sub(hp, new Vector3f()).normalize();
-                Vector3f fwd = rot3(c.matrix(head)).transform(new Vector3f(0, 0, -1));
-                wy = Mth.wrapDegrees((yawOf(want) - yawOf(fwd)) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
-                wp = pitchOf(want) - pitchOf(fwd);
-                if (Math.abs(wy) > 1.5f) {
-                    wy = 0;
-                    wp = 0;
-                }
-
-                wy = Mth.clamp(wy, -0.8f, 0.8f) * weight * hw;
-                wp = Mth.clamp(wp, -0.6f, 0.5f) * weight * hw;
+            boolean beam = i == 0 && beamOn;
+            GeoBone head = c.bone(bones[bones.length - 1]);
+            float oy = 0, op = 0;
+            if (head != null && (beam || weight > 0)) {
+                Vector3f want = c.model(beam ? sm.beam : t.getEyePosition(c.pt)).sub(c.pivot(head));
+                Vector3f fwd = normalise(get3(c.matrix(head))).transform(new Vector3f(0, 0, -1));
+                oy = HeadAim.yawOf(want.x, want.z) - HeadAim.yawOf(fwd.x, fwd.z);
+                op = HeadAim.pitchOf(want.x, want.y, want.z) - HeadAim.pitchOf(fwd.x, fwd.y, fwd.z);
             }
-            sm.yaw[i] += Mth.clamp(wy - sm.yaw[i], -0.06f * sm.step, 0.06f * sm.step);
-            sm.pitch[i] += Mth.clamp(wp - sm.pitch[i], -0.05f * sm.step, 0.05f * sm.step);
-            head.setRotY(head.getRotY() + sm.yaw[i] * 0.7f);
-            head.setRotX(head.getRotX() + sm.pitch[i] * 0.7f);
-            GeoBone neck = c.bone(NECK[i]);
-            if (neck != null) {
-                neck.setRotY(neck.getRotY() + sm.yaw[i] * 0.3f);
-                neck.setRotX(neck.getRotX() + sm.pitch[i] * 0.3f);
-            }
+            a.follow(weight, oy, op, st == WitherData.FLY, beam, sm.step / 60f);
         }
+    }
+
+    /** A small head rears up, spits the skull and is thrown back by it. */
+    static void spit(Ctx c, Smooth sm, WitherBoss w, float time) {
+        int shot = w.getEntityData().get(WitherData.SHOT);
+        if (shot != sm.shot) {
+            sm.shot = shot;
+            sm.shotAt = time;
+        }
+        float t = time - sm.shotAt, fire = WitherData.T_SHOT_FIRE;
+        if (shot == 0 || t < 0 || t > 20) return;
+        String side = WitherData.HEAD_NAMES[WitherData.id(shot)];
+        GeoBone head = c.bone("head_" + side), jaw = c.bone("jaw_" + side);
+        GeoBone neck = c.bone(side.equals("c") ? "neck_c3" : "neck_" + side + "2");
+        if (head == null || jaw == null || neck == null) return;
+        float rear = ramp(0, fire - 1, t) * (1 - ramp(fire - 0.5f, fire + 1, t));
+        float push = ramp(fire - 0.5f, fire + 1, t) * (1 - ramp(fire + 1, fire + 4, t));
+        float back = ramp(fire + 1, fire + 4, t) * (1 - ramp(fire + 4, 20, t));
+        float open = ramp(1, fire, t) * (1 - ramp(fire + 2, 17, t));
+        neck.setRotX(neck.getRotX() + 0.16f * rear - 0.2f * push + 0.14f * back);
+        head.setRotX(head.getRotX() + 0.24f * rear - 0.14f * push + 0.2f * back);
+        jaw.setRotX(jaw.getRotX() - 0.6f * open);
+    }
+
+    private static float ramp(float a, float b, float t) {
+        return (float) Mth.smoothstep(Mth.clamp((t - a) / (b - a), 0, 1));
     }
 
     public static float dissolveProgress(WitherBoss w, float pt) {

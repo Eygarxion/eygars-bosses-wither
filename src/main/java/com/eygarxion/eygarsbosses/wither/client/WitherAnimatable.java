@@ -12,7 +12,6 @@ import net.minecraft.world.entity.boss.wither.WitherBoss;
 import software.bernie.geckolib.animatable.GeoReplacedEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
-import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
@@ -65,13 +64,12 @@ public final class WitherAnimatable implements GeoReplacedEntity {
         once("crash"),
         hold("laser_prep"),
         loop("laser_fire"),
-        once("laser_end")
+        once("laser_end"),
+        once("summon")
     };
-    private static final RawAnimation[] SHOTS = {once("shoot_c"), once("shoot_r"), once("shoot_l")};
 
     private final Int2IntOpenHashMap lastState = new Int2IntOpenHashMap();
     private final Int2IntOpenHashMap lastAction = new Int2IntOpenHashMap();
-    private final Int2IntOpenHashMap lastShot = new Int2IntOpenHashMap();
 
     private WitherAnimatable() {}
 
@@ -84,7 +82,6 @@ public final class WitherAnimatable implements GeoReplacedEntity {
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new WitherMoveController<>(this, "move", 5, this::move));
         controllers.add(new ObservedController<>(this, "action", 3, this::action));
-        controllers.add(new AnimationController<>(this, "shot", 2, this::shot));
     }
 
     private static WitherBoss wither(AnimationState<WitherAnimatable> s) {
@@ -139,19 +136,6 @@ public final class WitherAnimatable implements GeoReplacedEntity {
             s.getController().forceAnimationReset();
         }
         return s.setAndContinue(ACTION_ANIMS[a]);
-    }
-
-    private PlayState shot(AnimationState<WitherAnimatable> s) {
-        WitherBoss w = wither(s);
-        if (w == null || w.deathTime > 0) return PlayState.STOP;
-        int packed = w.getEntityData().get(WitherData.SHOT);
-        if (packed == 0) return PlayState.STOP;
-        if (lastShot.getOrDefault(w.getId(), Integer.MIN_VALUE) != packed) {
-            lastShot.put(w.getId(), packed);
-            s.getController().forceAnimationReset();
-        }
-        int h = WitherData.id(packed);
-        return s.setAndContinue(SHOTS[Math.max(0, Math.min(2, h))]);
     }
 
     @Override

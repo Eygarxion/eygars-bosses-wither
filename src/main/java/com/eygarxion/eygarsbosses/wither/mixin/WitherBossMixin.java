@@ -59,6 +59,7 @@ public abstract class WitherBossMixin extends Monster implements WitherAccess {
                 SynchedEntityData.defineId(WitherBoss.class, EntityDataSerializers.VECTOR3);
         WitherData.TUCK_L =
                 SynchedEntityData.defineId(WitherBoss.class, EntityDataSerializers.FLOAT);
+        WitherData.HELD = SynchedEntityData.defineId(WitherBoss.class, EntityDataSerializers.INT);
     }
 
     @Unique private WitherBrain eygarsWither$brain;
@@ -206,6 +207,7 @@ public abstract class WitherBossMixin extends Monster implements WitherAccess {
         b.define(WitherData.TUCK_R, 0f);
         b.define(WitherData.TUCK_L, 0f);
         b.define(WitherData.FLY_VEL, new Vector3f());
+        b.define(WitherData.HELD, -1);
     }
 
     @Inject(method = "aiStep", at = @At("HEAD"), cancellable = true)

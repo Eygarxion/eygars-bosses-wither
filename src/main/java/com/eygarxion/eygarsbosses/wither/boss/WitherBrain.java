@@ -103,6 +103,9 @@ public class WitherBrain {
     static final int BEAM_DELAY = 3;
     static final double BEAM_RADIUS = 1.25;
 
+    // blocks per tick, the clip is sped up to match
+    private static final double PACE = 0.1215;
+
     public WitherBrain(WitherBoss w) {
         this.w = w;
     }
@@ -302,6 +305,7 @@ public class WitherBrain {
             if (t != null) target = t;
         }
         self.getEntityData().set(WitherData.TARGET, target == null ? -1 : target.getId());
+        self.getEntityData().set(WitherData.HELD, held == null ? -1 : held.getId());
 
         float hp = self.getHealth() / self.getMaxHealth();
         boolean changing =
@@ -554,15 +558,14 @@ public class WitherBrain {
         if (dist < 5.2 && attackCd > 6) {
             w.setYRot(Mth.approachDegrees(w.getYRot(), want, 3.2f));
             if (state != WitherData.CRAWL) setState(WitherData.CRAWL);
-            return forward(w.getYRot()).scale(-WitherPoses.CRAWL_SPEED * 0.85);
+            return forward(w.getYRot()).scale(-PACE * 0.85);
         }
 
         w.setYRot(Mth.approachDegrees(w.getYRot(), want, 3.2f));
         boolean crawl = dist > 8.8 && Math.abs(diff) < 60;
         if (crawl) {
             if (state != WitherData.CRAWL) setState(WitherData.CRAWL);
-            double sp =
-                    WitherPoses.CRAWL_SPEED * cfg(WitherConfig.SPEED, 1.0) * (1 + (agg - 1) * 0.5);
+            double sp = PACE * cfg(WitherConfig.SPEED, 1.0) * (1 + (agg - 1) * 0.5);
             return forward(w.getYRot()).scale(sp);
         }
         if (state != WitherData.IDLE) setState(WitherData.IDLE);
@@ -677,7 +680,9 @@ public class WitherBrain {
                 Vec3 p = track(tr, t).subtract(0, held.getBbHeight() * 0.5, 0);
 
                 if (t < 5 && heldFrom != null) p = heldFrom.lerp(p, t / 5.0);
-                holdAt(held, safeSpot(held, p));
+                // a player hangs on to the drawn hand on their own client, see WitherClientFx
+                if (!(held instanceof ServerPlayer) || t <= 2) holdAt(held, safeSpot(held, p));
+                held.fallDistance = 0;
                 held.addEffect(
                         new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 5, 9, false, false));
                 held.addEffect(new MobEffectInstance(MobEffects.JUMP, 5, 128, false, false));
@@ -736,8 +741,8 @@ public class WitherBrain {
     }
 
     private void tickVomit(int t) {
-        if (t == 2) sound(SoundEvents.RAVAGER_STUNNED, 5f, 0.4f);
-        if (t == 20 || t == 30) sound(SoundEvents.RAVAGER_STUNNED, 4f, 0.5f);
+        if (t == 12) sound(SoundEvents.RAVAGER_STUNNED, 5f, 0.4f);
+        if (t == 22 || t == 31) sound(SoundEvents.RAVAGER_STUNNED, 4f, 0.5f);
         if (t == WitherData.T_VOMIT_A - 1) sound(SoundEvents.RAVAGER_ROAR, 5f, 0.4f);
         if (t >= WitherData.T_VOMIT_A && t <= WitherData.T_VOMIT_B) {
             Vec3 m = track(WitherPoses.TRACK_VOMIT, t);
@@ -885,14 +890,14 @@ public class WitherBrain {
     }
 
     private void fireSkull(int head) {
-        boolean air = state == WitherData.FLY || state == WitherData.FALL;
-        float[] mp =
-                head == 0
-                        ? WitherPoses.MOUTH_C
-                        : head == 1
-                                ? (air ? WitherPoses.MOUTH_R_FLY : WitherPoses.MOUTH_R)
-                                : (air ? WitherPoses.MOUTH_L_FLY : WitherPoses.MOUTH_L);
-        Vec3 m = modelToWorld(w, mp, w.getYRot());
+        WitherHitboxes hb = ((WitherAccess) w).eygarsWither$hitboxes();
+        Vec3 m = hb == null ? null : hb.mouth(head);
+        if (m == null) {
+            boolean air = state == WitherData.FLY || state == WitherData.FALL;
+            float[] r = air ? WitherPoses.MOUTH_R_FLY : WitherPoses.MOUTH_R;
+            float[] l = air ? WitherPoses.MOUTH_L_FLY : WitherPoses.MOUTH_L;
+            m = modelToWorld(w, head == 1 ? r : l, w.getYRot());
+        }
         Vec3 aim = target.getEyePosition().subtract(0, 0.4, 0).subtract(m);
         double sp = w.getRandom().nextGaussian() * 0.04;
         Vec3 dir = aim.normalize().add(sp, sp * 0.5, -sp);
@@ -1012,7 +1017,7 @@ public class WitherBrain {
             int t = actionTicks;
             if (t == WitherData.T_CLAW_A - 2) sound(SoundEvents.PLAYER_ATTACK_SWEEP, 4f, 0.4f);
 
-            if (t >= 7 && t <= 15) want = forward(w.getYRot()).scale(0.3);
+            if (t >= 9 && t <= 17) want = forward(w.getYRot()).scale(0.3);
             if (t >= WitherData.T_CLAW_A && t <= WitherData.T_CLAW_B + 1) {
                 Vec3 push =
                         forward(w.getYRot() + (right ? 90 : -90))
@@ -1283,15 +1288,15 @@ public class WitherBrain {
                     LivingEntity pl = findTarget();
                     if (pl != null) target = pl;
                 }
-                if (t == 12) sound(SoundEvents.GENERIC_EXPLODE.value(), 3f, 0.6f);
+                if (t == 22) sound(SoundEvents.GENERIC_EXPLODE.value(), 3f, 0.6f);
 
-                if (t < 12 && target != null) {
+                if (t < 20 && target != null) {
                     Vec3 to = target.position().subtract(w.position());
                     w.setYRot(
                             Mth.approachDegrees(
                                     w.getYRot(),
                                     (float) (Mth.atan2(-to.x, to.z) * Mth.RAD_TO_DEG),
-                                    9f));
+                                    6f));
                 }
 
                 trackLaser(t < WitherData.T_LASER_PREP - 10 ? 5.0 : 0.6);

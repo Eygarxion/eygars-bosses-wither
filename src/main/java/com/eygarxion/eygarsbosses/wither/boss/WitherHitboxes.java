@@ -1,6 +1,7 @@
 package com.eygarxion.eygarsbosses.wither.boss;
 
 import com.eygarxion.eygarsbosses.wither.rig.AnimObserver;
+import com.eygarxion.eygarsbosses.wither.rig.HeadAim;
 import com.eygarxion.eygarsbosses.wither.rig.HitShape;
 import com.eygarxion.eygarsbosses.wither.rig.Rig;
 import com.eygarxion.eygarsbosses.wither.rig.RigOps;
@@ -65,7 +66,8 @@ public final class WitherHitboxes {
         s("crash", ONCE),
         s("laser_prep", HOLD),
         s("laser_fire", LOOP),
-        s("laser_end", ONCE)
+        s("laser_end", ONCE),
+        s("summon", ONCE)
     };
 
     private final WitherBoss w;
@@ -77,7 +79,11 @@ public final class WitherHitboxes {
     private double moveT, actT;
     private float lean, roll, lag, lastFwd, turn, lastYaw = Float.NaN;
     private float pLean, pRoll, pLag, pTurn;
-    private final float[] headYaw = new float[3], headPitch = new float[3];
+    private final HeadAim[] aims = {new HeadAim(0), new HeadAim(1), new HeadAim(2)};
+    private final int[][] aimBones = new int[3][];
+    private Rig.Anim let;
+    private float[] letRot, letPos;
+    private double letT;
     private int[] bones;
     private int[][] fingers = new int[2][];
 
@@ -148,16 +154,13 @@ public final class WitherHitboxes {
                         r.bone("fore_r"),
                         r.bone("hand_r"),
                         r.bone("fore_l"),
-                        r.bone("hand_l"),
-                        r.bone("head_c"),
-                        r.bone("head_r"),
-                        r.bone("head_l"),
-                        r.bone("neck_c3"),
-                        r.bone("neck_r2"),
-                        r.bone("neck_l2"),
-                        r.bone("neck_c1"),
-                        r.bone("neck_c2")
+                        r.bone("hand_l")
                     };
+            for (int i = 0; i < 3; i++) {
+                String[] n = HeadAim.BONES[i];
+                aimBones[i] = new int[n.length];
+                for (int k = 0; k < n.length; k++) aimBones[i][k] = r.bone(n[k]);
+            }
             String[] sd = {"r", "l"};
             for (int i = 0; i < 2; i++) {
                 fingers[i] = new int[15];
@@ -219,6 +222,9 @@ public final class WitherHitboxes {
             apply(r, pose, mv, birthT >= 0 ? mt : Math.max(0.0, mt - MOVE_BLEND));
             if (acting) apply(r, pose, ACTION[act], Math.max(0.0, actT + pt / 20.0 - ACTION_BLEND));
         }
+        if (newTick) letT += 1 / 20.0;
+        if (acting) hold(r.anim(P + ACTION[act].name));
+        else letGo(letT + pt / 20.0);
         flight(st, newTick, pt);
         pose.fk();
         world.set(
@@ -260,6 +266,7 @@ public final class WitherHitboxes {
                     TUCK_INWARD,
                     TUCK_CURL);
             aim(heads, st, act, newTick);
+            pose.fk();
         }
         for (int i = 0; i < PARTS; i++) {
             boolean on = !dead && st != WitherData.BIRTH;
@@ -362,82 +369,76 @@ public final class WitherHitboxes {
     }
 
     private void aim(int heads, int st, int act, boolean newTick) {
+        for (int i = 0; i < heads; i++)
+            for (int k = 0; k < aimBones[i].length; k++) {
+                float share = HeadAim.SHARE[i][k];
+                pose.addRot(aimBones[i][k], aims[i].pitch * share, aims[i].yaw * share, 0);
+            }
+        if (!newTick) return;
+        pose.fk();
         int tid = w.getEntityData().get(WitherData.TARGET);
         Entity t = tid >= 0 ? w.level().getEntity(tid) : null;
-        float weight = 0f;
-        if (st == WitherData.IDLE || st == WitherData.CRAWL || st == WitherData.FLY) {
-            weight =
-                    switch (act) {
-                        case WitherData.NONE -> 1f;
-                        case WitherData.CLAW_R,
-                                        WitherData.CLAW_L,
-                                        WitherData.SLAM,
-                                        WitherData.DASH_LAND,
-                                        WitherData.FLY_CLAW_R,
-                                        WitherData.FLY_CLAW_L ->
-                                0.4f;
-                        default -> 0f;
-                    };
-        }
         Vector3f bv = w.getEntityData().get(WitherData.BEAM);
-        boolean beamOn =
-                bv.y > WitherData.BEAM_NONE + 1
-                        && (act == WitherData.LASER_PREP || act == WitherData.LASER_FIRE);
-        boolean any = false;
+        float weight = t == null ? 0 : HeadAim.weight(st, act);
         float[] hp = new float[3], tp = new float[3], fw = new float[3];
-        for (int i = 0; i < 3; i++) {
-            if ((i == 1 && heads < 2) || (i == 2 && heads < 3)) continue;
-            int head = bones[14 + i], neck = bones[17 + i];
-            if (head < 0) continue;
-            float wy = 0, wp = 0;
-            boolean laser = i == 0 && beamOn;
-            Vec3 at =
-                    laser
-                            ? new Vec3(bv.x, bv.y, bv.z)
-                            : (t != null && weight > 0 ? t.getEyePosition() : null);
+        for (int i = 0; i < heads; i++) {
+            boolean beam = i == 0 && beamOn(bv, act);
+            Vec3 at = beam ? new Vec3(bv) : weight > 0 ? t.getEyePosition() : null;
+            float oy = 0, op = 0;
             if (at != null) {
+                int head = aimBones[i][aimBones[i].length - 1];
                 pose.pivot(head, hp);
                 world.model(at.x, at.y, at.z, tp);
                 pose.dir(head, 0, 0, -1, fw);
                 float dx = tp[0] - hp[0], dy = tp[1] - hp[1], dz = tp[2] - hp[2];
-                wy =
-                        Mth.wrapDegrees(
-                                        ((float) Math.atan2(-dx, -dz)
-                                                        - (float) Math.atan2(-fw[0], -fw[2]))
-                                                * Mth.RAD_TO_DEG)
-                                * Mth.DEG_TO_RAD;
-                wp =
-                        (float) Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))
-                                - (float)
-                                        Math.atan2(fw[1], Math.sqrt(fw[0] * fw[0] + fw[2] * fw[2]));
-                if (laser) {
-                    wy = Mth.clamp(wy, -1.3f, 1.3f) / 0.7f;
-                    wp = Mth.clamp(wp, -1.0f, 0.6f) / 0.7f;
-                } else {
-                    float hw = st == WitherData.FLY ? (i == 0 ? 0.8f : 0.45f) : 1f;
-                    if (Math.abs(wy) > 1.5f) {
-                        wy = 0;
-                        wp = 0;
-                    }
-                    wy = Mth.clamp(wy, -0.8f, 0.8f) * weight * hw;
-                    wp = Mth.clamp(wp, -0.6f, 0.5f) * weight * hw;
-                }
+                oy = HeadAim.yawOf(dx, dz) - HeadAim.yawOf(fw[0], fw[2]);
+                op = HeadAim.pitchOf(dx, dy, dz) - HeadAim.pitchOf(fw[0], fw[1], fw[2]);
             }
-            if (newTick) {
-                headYaw[i] += Mth.clamp(wy - headYaw[i], -0.18f, 0.18f);
-                headPitch[i] += Mth.clamp(wp - headPitch[i], -0.15f, 0.15f);
-            }
-            if (laser) {
-                pose.addRot(head, headPitch[i] * 0.7f, headYaw[i] * 0.5f, 0);
-                pose.addRot(bones[20], 0, headYaw[i] * 0.2f / 1.2f, 0);
-                pose.addRot(bones[21], 0, headYaw[i] * 0.2f / 1.2f, 0);
-                pose.addRot(bones[17], 0, headYaw[i] * 0.2f / 1.2f, 0);
-            } else {
-                pose.addRot(head, headPitch[i] * 0.7f, headYaw[i] * 0.7f, 0);
-                pose.addRot(neck, headPitch[i] * 0.3f, headYaw[i] * 0.3f, 0);
-            }
-            any = true;
+            aims[i].follow(weight, oy, op, st == WitherData.FLY, beam, 0.05f);
         }
-        if (any) pose.fk();
+    }
+
+    public static boolean beamOn(Vector3f beam, int act) {
+        return beam.y > WitherData.BEAM_NONE + 1
+                && (act == WitherData.LASER_PREP || act == WitherData.LASER_FIRE);
+    }
+
+    public static final double LET_GO = 0.25;
+
+    /**
+     * GeckoLib drops a finished action from one frame to the next, so the last pose is faded out.
+     */
+    private void hold(Rig.Anim a) {
+        let = a;
+        letT = 0;
+        letRot = pose.rot.clone();
+        letPos = pose.pos.clone();
+    }
+
+    private void letGo(double t) {
+        if (let == null) return;
+        if (t >= LET_GO) {
+            let = null;
+            return;
+        }
+        pose.blend(let, letRot, letPos, 1 - (float) Mth.smoothstep(t / LET_GO));
+    }
+
+    /** Inside the closed hand, null until the rig has run once. */
+    public Vec3 palm(boolean right) {
+        if (pose == null) return null;
+        float[] p = new float[3];
+        pose.fromPivot(bones[right ? 11 : 13], 0, -18, 11.5f, p);
+        return world.world(p);
+    }
+
+    /** Where a skull leaves head c, r or l. Null until the rig has run once. */
+    public Vec3 mouth(int head) {
+        if (pose == null) return null;
+        float[] p = new float[3];
+        int b = aimBones[head][aimBones[head].length - 1];
+        if (head == 0) pose.fromPivot(b, 0, -0.4f, -30.7f, p);
+        else pose.fromPivot(b, 0, -1.2f, -18.4f, p);
+        return world.world(p);
     }
 }

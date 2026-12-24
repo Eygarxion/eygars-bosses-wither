@@ -5,6 +5,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -333,6 +335,24 @@ public final class Rig {
             }
         }
 
+        /** Turns the bones that a moves back toward an earlier pose. */
+        public void blend(Anim a, float[] oldRot, float[] oldPos, float w) {
+            Quaternionf q = new Quaternionf(), old = new Quaternionf();
+            Vector3f e = new Vector3f();
+            for (int i = 0; i < rig.n * 3; i += 3) {
+                if (a.rot[i / 3] != null) {
+                    old.rotationZYX(oldRot[i + 2], oldRot[i + 1], oldRot[i]);
+                    q.rotationZYX(rot[i + 2], rot[i + 1], rot[i]).slerp(old, w);
+                    q.getEulerAnglesZYX(e);
+                    rot[i] = e.x;
+                    rot[i + 1] = e.y;
+                    rot[i + 2] = e.z;
+                }
+                if (a.pos[i / 3] != null)
+                    for (int k = i; k < i + 3; k++) pos[k] += (oldPos[k] - pos[k]) * w;
+            }
+        }
+
         public void addRot(int b, float x, float y, float z) {
             if (b < 0) return;
             rot[b * 3] += x;
@@ -404,6 +424,11 @@ public final class Rig {
             out[0] = m[o] * x + m[o + 1] * y + m[o + 2] * z + m[o + 3];
             out[1] = m[o + 4] * x + m[o + 5] * y + m[o + 6] * z + m[o + 7];
             out[2] = m[o + 8] * x + m[o + 9] * y + m[o + 10] * z + m[o + 11];
+        }
+
+        public void fromPivot(int b, float x, float y, float z, float[] out) {
+            int i = b * 3;
+            point(b, rig.pivot[i] + x, rig.pivot[i + 1] + y, rig.pivot[i + 2] + z, out);
         }
 
         public void pivot(int b, float[] out) {

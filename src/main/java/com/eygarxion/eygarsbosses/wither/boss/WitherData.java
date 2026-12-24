@@ -24,6 +24,9 @@ public final class WitherData {
 
     public static EntityDataAccessor<Float> TUCK_L;
 
+    // whoever is in the fist, -1 for nobody
+    public static EntityDataAccessor<Integer> HELD;
+
     // The accessors are created in the static block of the entity mixin, so they are defined
     // by the entity class itself (NeoForge warns otherwise) and right after the vanilla ones.
     // Loading the entity class here makes sure they exist before anyone reads them.
@@ -63,7 +66,8 @@ public final class WitherData {
             CRASH = 14,
             LASER_PREP = 15,
             LASER_FIRE = 16,
-            LASER_END = 17;
+            LASER_END = 17,
+            SUMMON = 18;
     public static final String[] ACTION_NAMES = {
         "none",
         "claw_r",
@@ -82,7 +86,8 @@ public final class WitherData {
         "crash",
         "laser_prep",
         "laser_fire",
-        "laser_end"
+        "laser_end",
+        "summon"
     };
 
     public static final String[] HEAD_NAMES = {"c", "r", "l"};
@@ -90,20 +95,22 @@ public final class WitherData {
     public static final float PHASE_2 = 2f / 3f, PHASE_3 = 1f / 3f, ULT_AT = 0.15f;
 
     public static final int T_BIRTH = 220;
-    public static final int T_CLAW = 25, T_CLAW_A = 10, T_CLAW_B = 14;
-    public static final int T_SLAM = 34, T_SLAM_HIT = 19;
-    public static final int T_GRAB = 51, T_GRAB_SLAM = 25, T_GRAB_THROW = 37;
-    public static final int T_VOMIT = 84, T_VOMIT_A = 42, T_VOMIT_B = 70;
-    public static final int T_DASH_PREP = 28, T_DASH_LAND = 26;
-    public static final int T_LOSE = 52, T_LOSE_POP = 30;
-    public static final int T_CRASH = 52;
-    public static final int T_LASER_PREP = 60,
+    // Ticks of an action. GeckoLib blends for the first three, the clip starts after them.
+    public static final int T_CLAW = 31, T_CLAW_A = 13, T_CLAW_B = 17;
+    public static final int T_SLAM = 37, T_SLAM_HIT = 19;
+    public static final int T_GRAB = 54, T_GRAB_SLAM = 25, T_GRAB_THROW = 37;
+    public static final int T_VOMIT = 87, T_VOMIT_A = 45, T_VOMIT_B = 73;
+    public static final int T_DASH_PREP = 31, T_DASH_LAND = 29;
+    public static final int T_LOSE = 55, T_LOSE_POP = 30;
+    public static final int T_CRASH = 55;
+    public static final int T_LASER_PREP = 63,
             T_LASER_AIM = 20,
             T_LASER_FIRE = 80,
-            T_LASER_END = 60;
+            T_LASER_END = 63;
+    public static final int T_SUMMON = 67, T_SUMMON_DIG = 17, T_SUMMON_PULL = 42;
     public static final int T_SHOT_FIRE = 5;
 
-    public static final int T_DEATH_IMPACT = 45,
+    public static final int T_DEATH_IMPACT = 50,
             T_DEATH_ANIM = 72,
             T_DISSOLVE = 118,
             T_STAR_BURST = 190,

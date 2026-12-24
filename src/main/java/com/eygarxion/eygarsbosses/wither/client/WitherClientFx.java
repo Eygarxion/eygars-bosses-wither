@@ -21,6 +21,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.item.ItemStack;
@@ -44,8 +45,9 @@ public final class WitherClientFx {
     private WitherClientFx() {}
 
     static final class Track {
-        int state = Integer.MIN_VALUE, action = Integer.MIN_VALUE, shot = 0, heads = 3;
+        int state = Integer.MIN_VALUE, action = Integer.MIN_VALUE, shot = 0;
         int st, at, shotT = -1;
+        double crawl = Double.NaN;
     }
 
     static final Map<Integer, Track> TRACK = new HashMap<>();
@@ -62,6 +64,33 @@ public final class WitherClientFx {
         w.level()
                 .playLocalSound(
                         w.getX(), w.getY(), w.getZ(), ev, SoundSource.HOSTILE, vol, pitch, false);
+    }
+
+    /** Head c, r or l where it is drawn, or about there while the model is out of sight. */
+    private static Vec3 mouth(WitherBoss w, int head) {
+        Vec3[] m = WitherProcedural.MOUTH.get(w.getId());
+        if (m != null) return m[head == 0 ? 0 : head + 1];
+        return at(
+                w,
+                head == 0
+                        ? WitherPoses.MOUTH_C
+                        : head == 1 ? WitherPoses.MOUTH_R : WitherPoses.MOUTH_L);
+    }
+
+    // The server only says who is in the fist. Following its position would always be a step behind
+    // the hand.
+    private static void carry(WitherBoss w, int at) {
+        var me = Minecraft.getInstance().player;
+        if (me == null || w.getEntityData().get(WitherData.HELD) != me.getId()) return;
+        WitherHitboxes hb = ((WitherAccess) w).eygarsWither$hitboxes();
+        int act = WitherData.id(w.getEntityData().get(WitherData.ACTION));
+        Vec3 p = hb == null ? null : hb.palm(act == WitherData.GRAB_R);
+        if (p == null) return;
+        p = new Vec3(p.x, Math.max(w.getY() + 0.05, p.y - me.getBbHeight() * 0.5), p.z);
+        if (at < 5) p = me.position().lerp(p, (at + 1) / 5.0);
+        me.setPos(p.x, p.y, p.z);
+        me.setDeltaMovement(Vec3.ZERO);
+        me.fallDistance = 0;
     }
 
     static void shake(WitherBoss w, float s) {
@@ -166,8 +195,7 @@ public final class WitherClientFx {
         if (t == 14) local(w, SoundEvents.WITHER_HURT, 5f, 0.4f);
 
         if (t == WitherData.T_DEATH_IMPACT) {
-            Vec3[] m = WitherProcedural.MOUTH.get(w.getId());
-            Vec3 h = m != null ? m[0] : at(w, WitherPoses.MOUTH_C);
+            Vec3 h = mouth(w, 0);
             double g = WitherBrain.groundAt(lv, h.x, h.z, w.getY() + 3);
             Vec3 hit = new Vec3(h.x, Double.isNaN(g) ? w.getY() : g, h.z);
             burst(lv, hit, 2.6, 30 * (amt + 1), 0.45);
@@ -346,18 +374,20 @@ public final class WitherClientFx {
             return;
         }
 
-        if (st == WitherData.CRAWL && act == WitherData.NONE) {
-            int half = WitherPoses.CRAWL_CYCLE_TICKS / 2;
-            if (tr.st % half == 0 && tr.st > 0) {
-                boolean right = (tr.st / half) % 2 == 0;
-                Vec3 h = at(w, right ? WitherPoses.HAND_R : WitherPoses.HAND_L);
-                Vec3 g = new Vec3(h.x, w.getY(), h.z);
-                burst(lv, g, 1.6, 10 * (amt + 1), 0.25);
+        carry(w, tr.at);
+        double phase = act == WitherData.NONE ? AnimObserverImpl.crawlPhase(w) : Double.NaN;
+        if (!Double.isNaN(phase)) {
+            // the right hand comes down at the start of the clip, the left one half way through
+            int half = Mth.floor(phase * 2);
+            if (!Double.isNaN(tr.crawl) && half != Mth.floor(tr.crawl * 2)) {
+                Vec3 h = at(w, half % 2 == 0 ? WitherPoses.HAND_R : WitherPoses.HAND_L);
+                burst(lv, new Vec3(h.x, w.getY(), h.z), 1.6, 10 * (amt + 1), 0.25);
                 local(w, SoundEvents.RAVAGER_STEP, 2.5f, 0.45f);
                 local(w, SoundEvents.SKELETON_STEP, 2f, 0.4f);
                 shake(w, 0.18f);
             }
         }
+        tr.crawl = phase;
 
         int shot = w.getEntityData().get(WitherData.SHOT);
         if (shot != tr.shot) {
@@ -366,20 +396,7 @@ public final class WitherClientFx {
         }
         if (tr.shotT >= 0) {
             if (tr.shotT == WitherData.T_SHOT_FIRE) {
-                int h = WitherData.id(shot);
-                boolean air = st == WitherData.FLY || st == WitherData.FALL;
-                Vec3 m =
-                        at(
-                                w,
-                                h == 0
-                                        ? WitherPoses.MOUTH_C
-                                        : h == 1
-                                                ? (air
-                                                        ? WitherPoses.MOUTH_R_FLY
-                                                        : WitherPoses.MOUTH_R)
-                                                : (air
-                                                        ? WitherPoses.MOUTH_L_FLY
-                                                        : WitherPoses.MOUTH_L));
+                Vec3 m = mouth(w, WitherData.id(shot));
                 for (int i = 0; i < 8; i++)
                     lv.addParticle(
                             ParticleTypes.LARGE_SMOKE,
@@ -405,14 +422,12 @@ public final class WitherClientFx {
                 }
             }
             case WitherData.CLAW_R, WitherData.CLAW_L -> {
-                if (t == 12) {
-                    Vec3 p =
-                            at(
-                                    w,
-                                    (act == WitherData.CLAW_R
-                                                    ? WitherPoses.TRACK_CLAW_R
-                                                    : WitherPoses.TRACK_CLAW_L)
-                                            [12]);
+                if (t == WitherData.T_CLAW_A + 2) {
+                    float[][] claws =
+                            act == WitherData.CLAW_R
+                                    ? WitherPoses.TRACK_CLAW_R
+                                    : WitherPoses.TRACK_CLAW_L;
+                    Vec3 p = at(w, claws[t]);
                     burst(lv, new Vec3(p.x, w.getY(), p.z), 2, 14 * (amt + 1), 0.3);
                     shake(w, 0.3f);
                 }
@@ -430,7 +445,7 @@ public final class WitherClientFx {
                 }
             }
             case WitherData.LASER_PREP -> {
-                if (t == 13) {
+                if (t == 22) {
                     for (float[] hand : new float[][] {WitherPoses.HAND_R, WitherPoses.HAND_L}) {
                         Vec3 h = at(w, hand);
                         burst(lv, new Vec3(h.x, w.getY(), h.z), 2.5, 35 * (amt + 1), 0.6);
@@ -439,7 +454,7 @@ public final class WitherClientFx {
                 }
 
                 Vec3[] m = WitherProcedural.MOUTH.get(w.getId());
-                if (m != null && t > 16) {
+                if (m != null && t > 24) {
                     Vec3 star = at(w, WitherPoses.STAR);
                     int n = 1 + t / 15;
                     for (int i = 0; i < n; i++) {
@@ -533,7 +548,7 @@ public final class WitherClientFx {
             case WitherData.VOMIT -> {
                 Vec3[] m = WitherProcedural.MOUTH.get(w.getId());
                 if (m != null) {
-                    if (t < WitherData.T_VOMIT_A && t > 14 && rnd.nextFloat() < 0.4f)
+                    if (t < WitherData.T_VOMIT_A && t > 12 && rnd.nextFloat() < 0.4f)
                         lv.addParticle(POISON, m[0].x, m[0].y - 0.3, m[0].z, 0, -0.05, 0);
                     if (t >= WitherData.T_VOMIT_A && t <= WitherData.T_VOMIT_B) {
                         for (int i = 0; i < 10 * (amt + 1); i++) {
@@ -579,7 +594,10 @@ public final class WitherClientFx {
                 }
             }
             case WitherData.DASH_PREP -> {
-                if (t == 26) shake(w, 0.5f);
+                if (t == 25) {
+                    burst(lv, w.position(), 4, 30 * (amt + 1), 0.4);
+                    shake(w, 0.5f);
+                }
             }
             case WitherData.DASH_LAND -> {
                 if (t == 0) {
@@ -591,9 +609,7 @@ public final class WitherClientFx {
             }
             case WitherData.LOSE_L, WitherData.LOSE_R -> {
                 if (t == WitherData.T_LOSE_POP) {
-                    float[] hp =
-                            act == WitherData.LOSE_L ? WitherPoses.MOUTH_L : WitherPoses.MOUTH_R;
-                    Vec3 h = at(w, hp);
+                    Vec3 h = mouth(w, act == WitherData.LOSE_L ? 2 : 1);
                     lv.addParticle(ParticleTypes.EXPLOSION_EMITTER, h.x, h.y, h.z, 0, 0, 0);
                     for (int i = 0; i < 40; i++) {
                         lv.addParticle(
@@ -630,8 +646,6 @@ public final class WitherClientFx {
                         0,
                         0);
         }
-        if (heads != tr.heads) tr.heads = heads;
-
         if (heads <= 1 && rnd.nextFloat() < 0.5f) {
             lv.addParticle(
                     ParticleTypes.SOUL_FIRE_FLAME,
@@ -644,7 +658,7 @@ public final class WitherClientFx {
         }
 
         if (rnd.nextFloat() < 0.35f) {
-            Vec3 m = at(w, WitherPoses.MOUTH_C);
+            Vec3 m = mouth(w, 0);
             lv.addParticle(
                     ParticleTypes.SMOKE,
                     m.x + rnd.nextGaussian() * 0.4,
